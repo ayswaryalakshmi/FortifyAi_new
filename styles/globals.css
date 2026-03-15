@@ -1,0 +1,221 @@
+/* styles/globals.css */
+/* FortifyAI — Global Styles */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Google Fonts Import ──────────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+
+/* ─── Base Layer ───────────────────────────────────────── */
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-fortify-bg text-fortify-text font-body;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgba(0, 229, 255, 0.25);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #06080d;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1a2332;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #00e5ff33;
+  }
+}
+
+/* ─── Component Layer ──────────────────────────────────── */
+@layer components {
+  /* Glassmorphism card */
+  .glass-card {
+    @apply relative overflow-hidden rounded-xl border border-fortify-border;
+    background: linear-gradient(
+      135deg,
+      rgba(12, 16, 23, 0.8) 0%,
+      rgba(17, 24, 32, 0.6) 100%
+    );
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      rgba(0, 229, 255, 0.15),
+      transparent 50%,
+      rgba(0, 229, 255, 0.05)
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /* Glow button */
+  .btn-glow {
+    @apply relative px-8 py-3 font-display font-semibold text-sm uppercase tracking-wider rounded-lg overflow-hidden transition-all duration-300;
+    background: linear-gradient(135deg, #00e5ff 0%, #007a8a 100%);
+    color: #06080d;
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.3);
+  }
+
+  .btn-glow:hover {
+    box-shadow: 0 0 40px rgba(0, 229, 255, 0.5), 0 0 80px rgba(0, 229, 255, 0.2);
+    transform: translateY(-1px);
+  }
+
+  .btn-glow:active {
+    transform: translateY(0);
+  }
+
+  .btn-glow:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Ghost button */
+  .btn-ghost {
+    @apply relative px-8 py-3 font-display font-semibold text-sm uppercase tracking-wider rounded-lg overflow-hidden transition-all duration-300 border border-fortify-border text-fortify-muted;
+  }
+
+  .btn-ghost:hover {
+    @apply border-fortify-accent text-fortify-accent;
+    box-shadow: 0 0 20px rgba(0, 229, 255, 0.15);
+  }
+
+  /* Input field */
+  .input-field {
+    @apply w-full bg-fortify-bg border border-fortify-border rounded-lg px-4 py-3 text-fortify-text font-body text-sm transition-all duration-300 outline-none;
+  }
+
+  .input-field:focus {
+    @apply border-fortify-accent;
+    box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.1);
+  }
+
+  .input-field::placeholder {
+    @apply text-fortify-muted;
+  }
+
+  /* Scan line effect */
+  .scan-line {
+    position: absolute;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(0, 229, 255, 0.4),
+      transparent
+    );
+    animation: scan-line 4s linear infinite;
+    pointer-events: none;
+  }
+
+  /* Grid background */
+  .grid-bg {
+    background-image:
+      linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  /* Hex pattern overlay */
+  .hex-pattern {
+    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M30 5L55 17.5V42.5L30 55L5 42.5V17.5L30 5Z' fill='none' stroke='rgba(0,229,255,0.04)' stroke-width='0.5'/%3E%3C/svg%3E");
+    background-size: 60px 60px;
+  }
+}
+
+/* ─── Utility Classes ──────────────────────────────────── */
+@layer utilities {
+  .text-gradient {
+    background: linear-gradient(135deg, #00e5ff 0%, #00ff88 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-warm {
+    background: linear-gradient(135deg, #ff3366 0%, #ffaa00 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .glow-text {
+    text-shadow: 0 0 10px rgba(0, 229, 255, 0.5), 0 0 40px rgba(0, 229, 255, 0.2);
+  }
+
+  .border-glow {
+    box-shadow: 0 0 15px rgba(0, 229, 255, 0.15), inset 0 0 15px rgba(0, 229, 255, 0.05);
+  }
+}
+
+/* ─── Toast Overrides ──────────────────────────────────── */
+.Toastify__toast-container {
+  z-index: 99999 !important;
+}
+
+.Toastify__toast {
+  background: #111820 !important;
+  border: 1px solid #1a2332 !important;
+  border-radius: 12px !important;
+  color: #e8edf5 !important;
+  font-family: 'Rajdhani', sans-serif !important;
+  font-size: 14px !important;
+  backdrop-filter: blur(20px) !important;
+}
+
+.Toastify__toast--success {
+  border-color: rgba(0, 255, 136, 0.3) !important;
+}
+
+.Toastify__toast--error {
+  border-color: rgba(255, 51, 102, 0.3) !important;
+}
+
+.Toastify__progress-bar {
+  background: linear-gradient(90deg, #00e5ff, #00ff88) !important;
+}
+
+.Toastify__progress-bar--error {
+  background: linear-gradient(90deg, #ff3366, #ffaa00) !important;
+}
+
+.Toastify__close-button {
+  color: #6b7a8d !important;
+}
