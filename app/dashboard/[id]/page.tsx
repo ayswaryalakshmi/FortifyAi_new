@@ -14,6 +14,10 @@ interface AnalysisResult {
 	score: number;
 	label: string;
 	details: string;
+	gradcam: string | null;
+	compressionScore: number | null;
+	noiseScore: number | null;
+	edgeScore: number | null;
 	createdAt: string;
 }
 
@@ -308,6 +312,10 @@ export default function ScanDetailPage() {
 								score: confidencePercent,
 								label: mlData.prediction,
 								details: mlData.explanation,
+								gradcam: mlData.gradcam ?? null,
+								compressionScore: null,
+								noiseScore: null,
+								edgeScore: null,
 								createdAt: new Date().toISOString(),
 							},
 						}
@@ -352,7 +360,74 @@ export default function ScanDetailPage() {
 			hour: "2-digit",
 			minute: "2-digit",
 		});
+    // ─── Export PDF ───────────────────────────────────
+	const handleExportPDF = async () => {
+		if (!imageData?.result) return;
+		try {
+			const { default: html2canvas } = await import("html2canvas");
+			const { default: jsPDF } = await import("jspdf");
+			const el = document.getElementById("report-body");
+			if (!el) return;
+			const canvas = await html2canvas(el, {
+				scale: 2,
+				useCORS: true,
+				backgroundColor: "#0a0f1a",
+			});
+			const imgData = canvas.toDataURL("image/png");
+			const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+			const pdfW = pdf.internal.pageSize.getWidth();
+			const pdfH = (canvas.height * pdfW) / canvas.width;
+			pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH);
+			pdf.save(`FortifyAI_Report_${imageId.slice(-8)}_${Date.now()}.pdf`);
+			toast.success("PDF exported!");
+		} catch {
+			toast.error("PDF export failed");
+		}
+	};
 
+	// ─── Export JSON ──────────────────────────────────
+	const handleExportJSON = () => {
+		if (!imageData?.result) return;
+		const report = {
+			reportId: imageId,
+			generatedAt: new Date().toISOString(),
+			image: {
+				filename: imageData.filename,
+				size: imageData.size,
+				mimeType: imageData.mimeType,
+				uploadedAt: imageData.createdAt,
+			},
+			verdict: {
+				label: imageData.result.label,
+				confidenceScore: imageData.result.score,
+				details: imageData.result.details,
+				analyzedAt: imageData.result.createdAt,
+			},
+			forensicMetrics: {
+				compressionScore: imageData.result.compressionScore,
+				noiseScore: imageData.result.noiseScore,
+				edgeScore: imageData.result.edgeScore,
+			},
+			modelInfo: {
+				architecture: "EfficientNet-B3 + Perturbation Subtraction + SE Attention",
+				decisionThreshold: 0.26,
+				trainingDatasets: ["FaceForensics++", "Celeb-DF", "GAN/StyleGAN"],
+				meanF1: 0.8713,
+				meanAUC: 0.9502,
+			},
+		};
+		const blob = new Blob(
+			[JSON.stringify(report, null, 2)],
+			{ type: "application/json" }
+		);
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `FortifyAI_Report_${imageId.slice(-8)}.json`;
+		a.click();
+		URL.revokeObjectURL(url);
+		toast.success("JSON exported!");
+	};
 	if (loading) {
 		return (
 			<div className="min-h-screen flex items-center justify-center bg-fortify-bg">
@@ -414,7 +489,7 @@ export default function ScanDetailPage() {
 			</nav>
 
 			{/* ─── Main Content ──────────────────────────── */}
-			<main className="relative z-10 max-w-6xl mx-auto px-6 py-8">
+			<main id="report-body" className="relative z-10 max-w-6xl mx-auto px-6 py-8">
 				{/* Header */}
 				<div className="detail-fade mb-8">
 					<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -813,7 +888,8 @@ export default function ScanDetailPage() {
 							<h3 className="font-display text-xs uppercase tracking-wider text-fortify-muted mb-3">
 								Quick Actions
 							</h3>
-							<div className="space-y-2">
+							
+									<div className="space-y-2">
 								<Link
 									href="/upload"
 									className="w-full flex items-center gap-3 p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 group">
@@ -847,7 +923,45 @@ export default function ScanDetailPage() {
 										View All Scans
 									</span>
 								</Link>
+
+								{/* ─── Download Report buttons ─── */}
+								{result && (
+									<>
+										<button
+											onClick={handleExportPDF}
+											className="w-full flex items-center gap-3 p-3 rounded-lg border border-fortify-accent/20 hover:border-fortify-accent/50 hover:bg-fortify-accent/5 transition-all duration-200 group">
+											<svg
+												className="w-4 h-4 text-fortify-accent"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												strokeWidth="1.5">
+												<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+											</svg>
+											<span className="font-body text-sm text-fortify-accent">
+												Download PDF Report
+											</span>
+										</button>
+										<button
+											onClick={handleExportJSON}
+											className="w-full flex items-center gap-3 p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 group">
+											<svg
+												className="w-4 h-4 text-fortify-muted group-hover:text-fortify-accent transition-colors"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												strokeWidth="1.5">
+												<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+												<path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
+											</svg>
+											<span className="font-body text-sm text-fortify-text group-hover:text-fortify-accent transition-colors">
+												Download JSON Report
+											</span>
+										</button>
+									</>
+								)}
 							</div>
+								
 						</div>
 					</div>
 				</div>

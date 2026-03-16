@@ -61,13 +61,17 @@ model UploadedImage {
 
 // ─── Analysis Result Model ──────────────────────────────
 model AnalysisResult {
-  id        String        @id @default(auto()) @map("_id") @db.ObjectId
-  score     Int
-  label     String
-  details   String
-  imageId   String        @unique @db.ObjectId
-  image     UploadedImage @relation(fields: [imageId], references: [id], onDelete: Cascade)
-  createdAt DateTime      @default(now())
+  id               String        @id @default(auto()) @map("_id") @db.ObjectId
+  score            Int
+  label            String
+  details          String
+  gradcam          String?
+  compressionScore Int?
+  noiseScore       Int?
+  edgeScore        Int?
+  imageId          String        @unique @db.ObjectId
+  image            UploadedImage @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  createdAt        DateTime      @default(now())
 }
 model Feedback {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId

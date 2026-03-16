@@ -18,7 +18,7 @@ interface GraphData { userGrowth: { date: string; count: number }[]; uploadGrowt
 interface Feedback { id: string; rating: number; accuracy: string; usability: string; feature: string; suggestion: string; recommend: boolean; createdAt: string; user: { id: string; name: string; email: string }; }
 interface FeedbackData { feedbacks: Feedback[]; stats: { total: number; avgRating: string; recommendCount: number; recommendPercent: number }; }
 
-type Tab = "overview" | "graphs" | "users" | "uploads" | "feedback";
+type Tab = "overview" | "users" | "uploads" | "feedback";
 
 function formatDate(d: string) { return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }); }
 function formatBytes(b: number) { if (b < 1024) return `${b} B`; if (b < 1024*1024) return `${(b/1024).toFixed(1)} KB`; return `${(b/(1024*1024)).toFixed(1)} MB`; }
@@ -67,7 +67,75 @@ function StarDisplay({ rating }: { rating: number }) {
     </div>
   );
 }
-
+// ─── Confirm Modal ────────────────────────────────────────
+function ConfirmModal({
+  isOpen,
+  title,
+  message,
+  confirmLabel,
+  confirmDanger,
+  onConfirm,
+  onCancel,
+}: {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  confirmDanger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-fortify-bg/80 backdrop-blur-sm"
+        onClick={onCancel}
+      />
+      <div className="relative w-full max-w-md glass-card overflow-hidden">
+        <div className="p-6 pb-4 border-b border-fortify-border/50">
+          <div className="flex items-center gap-3">
+            <div className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${
+              confirmDanger
+                ? "bg-fortify-danger/15 border border-fortify-danger/30"
+                : "bg-fortify-warning/15 border border-fortify-warning/30"
+            }`}>
+              <svg
+                className={`w-5 h-5 ${confirmDanger ? "text-fortify-danger" : "text-fortify-warning"}`}
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                <path d="M12 9v4M12 17h.01"/>
+              </svg>
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-fortify-text">{title}</h3>
+              <p className="font-mono text-xs text-fortify-muted mt-0.5">This action cannot be undone</p>
+            </div>
+          </div>
+        </div>
+        <div className="p-6">
+          <p className="font-body text-sm text-fortify-text/80 leading-relaxed">{message}</p>
+        </div>
+        <div className="flex items-center gap-3 p-6 pt-2">
+          <button
+            onClick={onCancel}
+            className="flex-1 btn-ghost !py-2.5 !text-sm">
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className={`flex-1 py-2.5 rounded-lg font-display font-semibold text-sm uppercase tracking-wider border transition-all duration-200 ${
+              confirmDanger
+                ? "bg-fortify-danger/15 border-fortify-danger/40 text-fortify-danger hover:bg-fortify-danger/25"
+                : "bg-fortify-warning/15 border-fortify-warning/40 text-fortify-warning hover:bg-fortify-warning/25"
+            }`}>
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 const axisStyle = { fill: "#6b7f99", fontSize: 11, fontFamily: "monospace" };
 const gridStyle = { strokeDasharray: "3 3", stroke: "#1a2332" };
 
@@ -81,12 +149,29 @@ export default function AdminDashboard() {
   const [feedbackData, setFeedbackData] = useState<FeedbackData | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [confirmModal, setConfirmModal] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    confirmDanger: boolean;
+    onConfirm: () => void;
+  }>({ open: false, title: "", message: "", confirmLabel: "", confirmDanger: true, onConfirm: () => {} });
 
-  useEffect(() => { fetchStats(); }, []);
+  const closeConfirm = () => setConfirmModal(p => ({ ...p, open: false }));
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+    } catch {
+      toast.error("Logout failed. Please try again.");
+    }
+  };
+  useEffect(() => { fetchStats(); fetchGraphs(); }, []);
   useEffect(() => {
     if (activeTab === "users" && users.length === 0) fetchUsers();
     if (activeTab === "uploads" && uploads.length === 0) fetchUploads();
-    if (activeTab === "graphs" && !graphs) fetchGraphs();
     if (activeTab === "feedback" && !feedbackData) fetchFeedback();
   }, [activeTab]);
 
@@ -98,20 +183,36 @@ export default function AdminDashboard() {
 
   // ─── Delete user ──────────────────────────────────────
   async function handleDeleteUser(userId: string, name: string) {
-    if (!confirm(`Delete user "${name}"? This cannot be undone.`)) return;
-    try {
+    setConfirmModal({
+      open: true,
+      title: "Delete User",
+      message: `Are you sure you want to permanently delete "${name}"? All their uploads and analysis data will be lost.`,
+      confirmLabel: "Delete",
+      confirmDanger: true,
+      onConfirm: async () => {
+        closeConfirm();
+        try {
       const res = await fetch("/api/admin/users", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) });
       if (!res.ok) throw new Error();
       setUsers((p) => p.filter((u) => u.id !== userId));
       toast.success(`User "${name}" deleted`);
-    } catch { toast.error("Failed to delete user"); }
+        } catch { toast.error("Failed to delete user"); }
+      },
+    });
   }
 
   // ─── Block / Unblock user ─────────────────────────────
   async function handleBlockUser(userId: string, name: string, currentlyBlocked: boolean) {
     const action = currentlyBlocked ? "unblock" : "block";
-    if (!confirm(`Are you sure you want to ${action} "${name}"?`)) return;
-    try {
+    setConfirmModal({
+      open: true,
+      title: currentlyBlocked ? "Unblock User" : "Block User",
+      message: `Are you sure you want to ${action} "${name}"? ${currentlyBlocked ? "They will regain access to the platform." : "They will lose access to the platform."}`,
+      confirmLabel: currentlyBlocked ? "Unblock" : "Block",
+      confirmDanger: !currentlyBlocked,
+      onConfirm: async () => {
+        closeConfirm();
+        try {
       const res = await fetch("/api/admin/users", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -120,26 +221,46 @@ export default function AdminDashboard() {
       if (!res.ok) throw new Error();
       setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, blocked: !currentlyBlocked } : u));
       toast.success(`User "${name}" ${action}ed successfully`);
-    } catch { toast.error(`Failed to ${action} user`); }
+        } catch { toast.error(`Failed to ${action} user`); }
+      },
+    });
   }
 
   async function handleDeleteUpload(uploadId: string, filename: string) {
-    if (!confirm(`Delete "${filename}"?`)) return;
-    try {
+    setConfirmModal({
+      open: true,
+      title: "Delete Upload",
+      message: `Are you sure you want to delete "${filename}"? The image and its analysis result will be permanently removed.`,
+      confirmLabel: "Delete",
+      confirmDanger: true,
+      onConfirm: async () => {
+        closeConfirm();
+        try {
       const res = await fetch("/api/admin/uploads", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uploadId }) });
       if (!res.ok) throw new Error();
       setUploads((p) => p.filter((u) => u.id !== uploadId));
       toast.success("Upload deleted");
-    } catch { toast.error("Failed to delete upload"); }
+        } catch { toast.error("Failed to delete upload"); }
+      },
+    });
   }
-
   const filteredUsers = users.filter((u) => u.name.toLowerCase().includes(searchQuery.toLowerCase()) || u.email.toLowerCase().includes(searchQuery.toLowerCase()));
   const filteredUploads = uploads.filter((u) => u.filename.toLowerCase().includes(searchQuery.toLowerCase()) || u.user.email.toLowerCase().includes(searchQuery.toLowerCase()));
   const filteredFeedback = feedbackData?.feedbacks.filter((f) => f.user.name.toLowerCase().includes(searchQuery.toLowerCase()) || f.user.email.toLowerCase().includes(searchQuery.toLowerCase())) ?? [];
 
   return (
-    <div className="min-h-screen relative">
+   <div className="min-h-screen relative">
       <div className="absolute inset-0 grid-bg" />
+
+      <ConfirmModal
+        isOpen={confirmModal.open}
+        title={confirmModal.title}
+        message={confirmModal.message}
+        confirmLabel={confirmModal.confirmLabel}
+        confirmDanger={confirmModal.confirmDanger}
+        onConfirm={confirmModal.onConfirm}
+        onCancel={closeConfirm}
+      />
       <div className="absolute inset-0 bg-radial-glow" />
       <div className="relative z-10 max-w-7xl mx-auto px-4 py-8">
 
@@ -154,12 +275,33 @@ export default function AdminDashboard() {
               <h2 className="font-body text-fortify-muted text-sm">Control Panel</h2>
             </div>
           </div>
-          <Link href="/" className="font-mono text-xs text-fortify-muted hover:text-fortify-accent transition-colors border border-fortify-border hover:border-fortify-accent/40 px-4 py-2 rounded-lg">← Back to App</Link>
+          <div className="flex items-center gap-3">
+  <Link
+    href="/"
+    className="font-mono text-xs text-fortify-muted hover:text-fortify-accent transition-colors border border-fortify-border hover:border-fortify-accent/40 px-4 py-2 rounded-lg">
+    ← Back to App
+  </Link>
+  <button
+    onClick={handleLogout}
+    className="font-mono text-xs text-fortify-danger hover:text-red-400 border border-fortify-danger/20 hover:border-red-400/40 hover:bg-fortify-danger/5 px-4 py-2 rounded-lg transition-all flex items-center gap-2">
+    <svg
+      className="w-3.5 h-3.5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2">
+      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+    Logout
+  </button>
+</div>
         </div>
 
         {/* Tabs */}
         <div className="flex flex-wrap gap-1 mb-6 border border-fortify-border rounded-xl p-1 w-fit bg-fortify-surface/50">
-          {(["overview","graphs","users","uploads","feedback"] as Tab[]).map((tab) => (
+         {(["overview","users","uploads","feedback"] as Tab[]).map((tab) => (
             <button key={tab} onClick={() => { setActiveTab(tab); setSearchQuery(""); }}
               className={`px-5 py-2 rounded-lg font-mono text-xs uppercase tracking-wider transition-all duration-200 ${activeTab === tab ? "bg-fortify-accent/15 text-fortify-accent border border-fortify-accent/30" : "text-fortify-muted hover:text-fortify-text"}`}>
               {tab}
@@ -170,94 +312,113 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        {/* ── OVERVIEW ── */}
-        {activeTab === "overview" && (
-          loading || !stats ? <Spinner /> : (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <StatCard label="Total Users" value={stats.totalUsers} sub={`+${stats.recentUsers} this week`}
-                  icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-4-4h-1M9 20H4v-2a4 4 0 014-4h1m4-4a4 4 0 100-8 4 4 0 000 8z" /></svg>} />
-                <StatCard label="Total Uploads" value={stats.totalUploads} sub={`+${stats.recentUploads} this week`}
-                  icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>} />
-                <StatCard label="Analyses Run" value={stats.totalAnalyses}
-                  icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>} />
-              </div>
-              <div className="glass-card p-6">
-                <h3 className="font-mono text-sm text-fortify-muted uppercase tracking-wider mb-4">Quick Actions</h3>
-                <div className="flex flex-wrap gap-3">
-                  {(["graphs","users","uploads","feedback"] as Tab[]).map((t) => (
-                    <button key={t} onClick={() => setActiveTab(t)}
-                      className={`font-mono text-sm border px-4 py-2 rounded-lg transition-all ${t === "graphs" ? "btn-glow" : "border-fortify-border hover:border-fortify-accent/40 text-fortify-muted hover:text-fortify-accent"}`}>
-                      {t === "graphs" ? "View Graphs" : t === "users" ? "View Users" : t === "uploads" ? "View Uploads" : "View Feedback"}
-                    </button>
+       {/* ── OVERVIEW ── */}
+{activeTab === "overview" && (
+  loading || !stats ? <Spinner /> : (
+    <div className="space-y-6">
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <StatCard label="Total Users" value={stats.totalUsers} sub={`+${stats.recentUsers} this week`}
+          icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-4-4h-1M9 20H4v-2a4 4 0 014-4h1m4-4a4 4 0 100-8 4 4 0 000 8z" /></svg>} />
+        <StatCard label="Total Uploads" value={stats.totalUploads} sub={`+${stats.recentUploads} this week`}
+          icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>} />
+        <StatCard label="Analyses Run" value={stats.totalAnalyses}
+          icon={<svg className="w-6 h-6 text-fortify-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>} />
+      </div>
+
+      {/* Quick Actions — no graphs button */}
+      <div className="glass-card p-6">
+        <h3 className="font-mono text-sm text-fortify-muted uppercase tracking-wider mb-4">Quick Actions</h3>
+        <div className="flex flex-wrap gap-3">
+          {(["users","uploads","feedback"] as Tab[]).map((t) => (
+            <button key={t} onClick={() => setActiveTab(t)}
+              className="font-mono text-sm border border-fortify-border hover:border-fortify-accent/40 text-fortify-muted hover:text-fortify-accent px-4 py-2 rounded-lg transition-all">
+              {t === "users" ? "View Users" : t === "uploads" ? "View Uploads" : "View Feedback"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Charts — inline in overview */}
+      {!graphs ? <Spinner /> : (
+        <div className="space-y-6">
+          <ChartCard title="Overall App Growth" subtitle="Cumulative total users and uploads since the app launched">
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={graphs.overallGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+                <CartesianGrid {...gridStyle} />
+                <XAxis dataKey="month" tick={axisStyle} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
+                <Tooltip content={<CustomTooltip />} />
+                <Legend formatter={(v) => <span style={{ color: "#6b7f99", fontSize: "12px", fontFamily: "monospace" }}>{v}</span>} />
+                <Line type="monotone" dataKey="users" stroke="#00e5ff" strokeWidth={2.5} dot={{ fill: "#00e5ff", r: 4, strokeWidth: 0 }} name="Total Users" />
+                <Line type="monotone" dataKey="uploads" stroke="#00ff88" strokeWidth={2.5} dot={{ fill: "#00ff88", r: 4, strokeWidth: 0 }} name="Total Uploads" />
+              </LineChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <ChartCard title="User Growth — Last 7 Days" subtitle="New users registered each day this week">
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={graphs.userGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+                  <CartesianGrid {...gridStyle} />
+                  <XAxis dataKey="date" tick={axisStyle} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Line type="monotone" dataKey="count" stroke="#00e5ff" strokeWidth={2.5} dot={{ fill: "#00e5ff", r: 4, strokeWidth: 0 }} name="New Users" />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard title="Upload Activity — Last 7 Days" subtitle="Images uploaded each day this week">
+              <ResponsiveContainer width="100%" height={240}>
+                <BarChart data={graphs.uploadGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+                  <CartesianGrid {...gridStyle} />
+                  <XAxis dataKey="date" tick={axisStyle} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="count" fill="#00e5ff" radius={[4,4,0,0]} name="Uploads" opacity={0.85} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartCard>
+          </div>
+
+          <ChartCard title="Analysis Score Distribution" subtitle="Breakdown of all analysis results by risk level">
+            {graphs.scoreDistribution.every(d => d.value === 0) ? (
+              <div className="flex items-center justify-center h-40 text-fortify-muted font-body text-sm">No analysis data yet</div>
+            ) : (
+              <div className="flex flex-col md:flex-row items-center gap-8">
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie data={graphs.scoreDistribution} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={100} innerRadius={55} paddingAngle={3}>
+                      {graphs.scoreDistribution.map((entry, i) => <Cell key={i} fill={entry.color} stroke="transparent" />)}
+                    </Pie>
+                    <Tooltip contentStyle={{ background: "#0d1117", border: "1px solid #1e3a5f", borderRadius: "8px", fontFamily: "monospace", fontSize: "12px" }} />
+                    <Legend formatter={(v) => <span style={{ color: "#6b7f99", fontSize: "12px", fontFamily: "monospace" }}>{v}</span>} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="flex flex-col gap-4 min-w-[160px]">
+                  {graphs.scoreDistribution.map((item) => (
+                    <div key={item.label} className="flex items-center gap-3">
+                      <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: item.color }} />
+                      <div>
+                        <p className="font-mono text-xs text-fortify-muted">{item.label}</p>
+                        <p className="font-display text-xl font-bold text-fortify-text">{item.value}</p>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
-            </div>
-          )
-        )}
+            )}
+          </ChartCard>
+        </div>
+      )}
 
-        {/* ── GRAPHS ── */}
-        {activeTab === "graphs" && (
-          loading || !graphs ? <Spinner /> : (
-            <div className="space-y-6">
-              <ChartCard title="Overall App Growth" subtitle="Cumulative total users and uploads since the app launched">
-                <ResponsiveContainer width="100%" height={280}>
-                  <LineChart data={graphs.overallGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                    <CartesianGrid {...gridStyle} /><XAxis dataKey="month" tick={axisStyle} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} /><Legend formatter={(v) => <span style={{ color: "#6b7f99", fontSize: "12px", fontFamily: "monospace" }}>{v}</span>} />
-                    <Line type="monotone" dataKey="users" stroke="#00e5ff" strokeWidth={2.5} dot={{ fill: "#00e5ff", r: 4, strokeWidth: 0 }} name="Total Users" />
-                    <Line type="monotone" dataKey="uploads" stroke="#00ff88" strokeWidth={2.5} dot={{ fill: "#00ff88", r: 4, strokeWidth: 0 }} name="Total Uploads" />
-                  </LineChart>
-                </ResponsiveContainer>
-              </ChartCard>
-              <ChartCard title="User Growth — Last 7 Days" subtitle="New users registered each day this week">
-                <ResponsiveContainer width="100%" height={260}>
-                  <LineChart data={graphs.userGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                    <CartesianGrid {...gridStyle} /><XAxis dataKey="date" tick={axisStyle} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Line type="monotone" dataKey="count" stroke="#00e5ff" strokeWidth={2.5} dot={{ fill: "#00e5ff", r: 4, strokeWidth: 0 }} name="New Users" />
-                  </LineChart>
-                </ResponsiveContainer>
-              </ChartCard>
-              <ChartCard title="Upload Activity — Last 7 Days" subtitle="Images uploaded each day this week">
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={graphs.uploadGrowth} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                    <CartesianGrid {...gridStyle} /><XAxis dataKey="date" tick={axisStyle} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={axisStyle} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="count" fill="#00e5ff" radius={[4,4,0,0]} name="Uploads" opacity={0.85} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </ChartCard>
-              <ChartCard title="Analysis Score Distribution" subtitle="Breakdown of all analysis results by risk level">
-                {graphs.scoreDistribution.every(d => d.value === 0) ? (
-                  <div className="flex items-center justify-center h-40 text-fortify-muted font-body text-sm">No analysis data yet</div>
-                ) : (
-                  <div className="flex flex-col md:flex-row items-center gap-8">
-                    <ResponsiveContainer width="100%" height={260}>
-                      <PieChart>
-                        <Pie data={graphs.scoreDistribution} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={100} innerRadius={55} paddingAngle={3}>
-                          {graphs.scoreDistribution.map((entry, i) => <Cell key={i} fill={entry.color} stroke="transparent" />)}
-                        </Pie>
-                        <Tooltip contentStyle={{ background: "#0d1117", border: "1px solid #1e3a5f", borderRadius: "8px", fontFamily: "monospace", fontSize: "12px" }} />
-                        <Legend formatter={(v) => <span style={{ color: "#6b7f99", fontSize: "12px", fontFamily: "monospace" }}>{v}</span>} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="flex flex-col gap-4 min-w-[160px]">
-                      {graphs.scoreDistribution.map((item) => (
-                        <div key={item.label} className="flex items-center gap-3">
-                          <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ background: item.color }} />
-                          <div><p className="font-mono text-xs text-fortify-muted">{item.label}</p><p className="font-display text-xl font-bold text-fortify-text">{item.value}</p></div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </ChartCard>
-            </div>
-          )
-        )}
+    </div>
+  )
+)}
 
+        
         {/* ── USERS ── */}
         {activeTab === "users" && (
           <div className="glass-card overflow-hidden">
