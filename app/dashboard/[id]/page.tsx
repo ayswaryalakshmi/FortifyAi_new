@@ -1033,7 +1033,7 @@ export default function ScanDetailPage() {
 						crossOrigin="anonymous"
 						className="w-full max-h-[420px] object-contain border border-gray-300 rounded-md mb-6"
 					/>
-					<h2 className="text-lg font-semibold mb-3">TS Details</h2>
+					<h2 className="text-lg font-semibold mb-3">Scan Details</h2>
 					<div className="space-y-1.5 text-sm">
 						<p>
 							<strong>Filename:</strong> {imageData.filename}
