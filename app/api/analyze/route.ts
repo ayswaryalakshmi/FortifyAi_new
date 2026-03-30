@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 
 export async function POST(req: Request) {
   try {
@@ -12,10 +13,21 @@ export async function POST(req: Request) {
 
     const {
       imageId, score, label, details,
-      gradcam, compressionScore, noiseScore, edgeScore,
+      gradcam, compressionScore, noiseScore, edgeScore, mlResponse,
     } = await req.json();
 
-    if (!imageId || score === undefined || !label || !details) {
+    const normalizedScore = Math.round(Number(score));
+    const serializedMlResponse =
+      mlResponse && typeof mlResponse === "object"
+        ? (mlResponse as Prisma.InputJsonValue)
+        : undefined;
+
+    if (
+      !imageId ||
+      !Number.isFinite(normalizedScore) ||
+      !label ||
+      !details
+    ) {
       return NextResponse.json(
         { error: "Missing analysis data" },
         { status: 400 }
@@ -36,15 +48,21 @@ export async function POST(req: Request) {
     const result = await prisma.analysisResult.upsert({
       where: { imageId },
       update: {
-        score, label, details,
+        score: normalizedScore, label, details,
         gradcam: gradcam ?? null,
+        ...(serializedMlResponse !== undefined
+          ? { mlResponse: serializedMlResponse }
+          : {}),
         compressionScore: compressionScore ?? null,
         noiseScore: noiseScore ?? null,
         edgeScore: edgeScore ?? null,
       },
       create: {
-        score, label, details,
+        score: normalizedScore, label, details,
         gradcam: gradcam ?? null,
+        ...(serializedMlResponse !== undefined
+          ? { mlResponse: serializedMlResponse }
+          : {}),
         compressionScore: compressionScore ?? null,
         noiseScore: noiseScore ?? null,
         edgeScore: edgeScore ?? null,
