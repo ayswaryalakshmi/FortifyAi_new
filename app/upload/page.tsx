@@ -1,22 +1,21 @@
 // app/upload/page.tsx
-// Image Upload & Analysis — real client-side forensic metrics + ML detection + tooltips
+// Full forensic analysis display — shows all data from Django ML pipeline
+// Includes: verdict, reliability, forensic modules with artifact images, metadata, gradcam
 
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import gsap from "gsap";
 import Link from "next/link";
 import { analyzeImageClient, type ForensicMetrics } from "@/lib/imageAnalysis";
+import {
+	type MLResponse,
+	hasRichMetadata,
+	normalizeImageSource,
+	toStoredScore,
+} from "@/lib/mlResponse";
 
-interface AnalysisResultData {
-	score: number;
-	label: string;
-	details: string;
-}
-
-// ─── Info Tooltip Component ─────────────────────────
 function InfoTooltip({ text }: { text: string }) {
 	const [show, setShow] = useState(false);
 	return (
@@ -43,25 +42,37 @@ function InfoTooltip({ text }: { text: string }) {
 	);
 }
 
-// ─── Metric Descriptions ────────────────────────────
-const METRIC_INFO = {
-	confidence:
-		"The overall confidence from the AI deep learning model — indicates how likely the image is authentic vs. manipulated. The main verdict is based on this score.",
+function ForensicImage({ src, alt }: { src: string | null; alt: string }) {
+	const imageSrc = normalizeImageSource(src);
+	if (!imageSrc) return null;
+	return (
+		<div className="mt-2 font-mono text-[10px] text-fortify-accent/80">
+			{alt} available in artifact gallery below
+		</div>
+	);
+}
+
+const FORENSIC_INFO: Record<string, string> = {
+	ela: "Error Level Analysis — re-compresses the image and measures pixel differences. Manipulated regions show inconsistent compression levels.",
+	noise: "Measures high-frequency sensor noise using Laplacian variance. Real photos have natural noise patterns. AI images tend to be unnaturally smooth.",
+	prnu: "Photo Response Non-Uniformity — detects the unique sensor fingerprint from the camera. Synthetic images lack this fingerprint.",
+	upsampling:
+		"Detects GAN upsampling artifacts — periodic patterns left by neural network upscaling layers used in face generation.",
+	landmark:
+		"Analyzes facial landmark geometry consistency. Deepfakes often have subtle misalignments in eye, nose, and mouth positioning.",
+	texture:
+		"GLCM texture analysis — examines micro-texture patterns. Synthetic faces often have unnaturally uniform or repetitive textures.",
 	compression:
-		"Detects JPEG 8×8 block boundary artifacts by comparing pixel intensity differences at grid boundaries vs. non-boundaries. Edited images often show double-compression or misaligned grids.",
-	noise: "Measures high-frequency sensor noise using Laplacian variance across all pixels. Real camera photos have natural, moderate noise. AI-generated or retouched images tend to be unnaturally smooth.",
+		"Detects JPEG 8x8 block boundary artifacts. Edited images show double-compression or misaligned grids.",
+	edge: "Analyzes edge energy distribution using Sobel operators. Spliced images show sudden density shifts between regions.",
 	metadata:
-		"Heuristic check for EXIF/header structural consistency. Full metadata forensics requires server-side EXIF parsing — this is an estimated score based on overall image characteristics.",
-	edge: "Analyzes edge energy distribution across 16×16 pixel blocks using Sobel operators. Authentic photos have consistent edge patterns. Spliced or composited images show sudden density shifts between regions.",
+		"EXIF and structural metadata extracted from the image. Authentic photos contain rich metadata; AI-generated or edited images often have missing or stripped fields.",
 };
 
 export default function UploadPage() {
-	const router = useRouter();
 	const containerRef = useRef<HTMLDivElement>(null);
 	const dropZoneRef = useRef<HTMLDivElement>(null);
 	const resultRef = useRef<HTMLDivElement>(null);
-	const scoreRef = useRef<HTMLSpanElement>(null);
-	const gradcamRef = useRef(null);
 
 	const [image, setImage] = useState<File | null>(null);
 	const [preview, setPreview] = useState<string | null>(null);
@@ -69,38 +80,20 @@ export default function UploadPage() {
 	const [isUploading, setIsUploading] = useState(false);
 	const [isAnalyzing, setIsAnalyzing] = useState(false);
 	const [uploadProgress, setUploadProgress] = useState(0);
-	const [result, setResult] = useState<AnalysisResultData | null>(null);
-	const [uploadedImageId, setUploadedImageId] = useState<string | null>(null);
-	const [gradcamImage, setGradcamImage] = useState<string | null>(null);
+	const [mlResult, setMlResult] = useState<MLResponse | null>(null);
 	const [forensicMetrics, setForensicMetrics] =
 		useState<ForensicMetrics | null>(null);
 
-	// ─── Animate result + score counter when result changes ──
 	useEffect(() => {
-		if (result && resultRef.current) {
+		if (mlResult && resultRef.current) {
 			gsap.fromTo(
 				resultRef.current,
 				{ y: 40, opacity: 0, scale: 0.95 },
 				{ y: 0, opacity: 1, scale: 1, duration: 0.8, ease: "power3.out" },
 			);
-
-			if (scoreRef.current) {
-				const counter = { value: 0 };
-				gsap.to(counter, {
-					value: result.score,
-					duration: 1.5,
-					ease: "power2.out",
-					onUpdate: () => {
-						if (scoreRef.current) {
-							scoreRef.current.textContent = `${Math.round(counter.value)}%`;
-						}
-					},
-				});
-			}
 		}
-	}, [result]);
+	}, [mlResult]);
 
-	// ─── GSAP entrance ────────────────────────────────
 	useEffect(() => {
 		const ctx = gsap.context(() => {
 			gsap.fromTo(
@@ -118,7 +111,6 @@ export default function UploadPage() {
 		return () => ctx.revert();
 	}, []);
 
-	// ─── Handle file selection ────────────────────────
 	const handleFile = useCallback((file: File) => {
 		const allowedTypes = [
 			"image/jpeg",
@@ -135,17 +127,12 @@ export default function UploadPage() {
 			toast.error("File size must be under 10MB");
 			return;
 		}
-
 		setImage(file);
-		setResult(null);
-		setUploadedImageId(null);
-		setGradcamImage(null);
+		setMlResult(null);
 		setForensicMetrics(null);
-
 		const reader = new FileReader();
 		reader.onload = (e) => setPreview(e.target?.result as string);
 		reader.readAsDataURL(file);
-
 		setTimeout(() => {
 			gsap.fromTo(
 				".preview-container",
@@ -155,17 +142,14 @@ export default function UploadPage() {
 		}, 50);
 	}, []);
 
-	// ─── Drag events ──────────────────────────────────
 	const handleDragOver = useCallback((e: React.DragEvent) => {
 		e.preventDefault();
 		setIsDragOver(true);
 	}, []);
-
 	const handleDragLeave = useCallback((e: React.DragEvent) => {
 		e.preventDefault();
 		setIsDragOver(false);
 	}, []);
-
 	const handleDrop = useCallback(
 		(e: React.DragEvent) => {
 			e.preventDefault();
@@ -176,108 +160,72 @@ export default function UploadPage() {
 		[handleFile],
 	);
 
-	// ─── Upload & Analyze ─────────────────────────────
 	const handleUpload = async () => {
 		if (!image) return;
-
 		setIsUploading(true);
 		setUploadProgress(5);
-
 		try {
-			// ──────────────────────────────────────────────
-			// STEP 0: Client-side forensic pixel analysis
-			// ──────────────────────────────────────────────
 			setUploadProgress(10);
 			const clientMetrics = await analyzeImageClient(image);
 			setForensicMetrics(clientMetrics);
 
-			// ──────────────────────────────────────────────
-			// STEP 1: Save image to DB via Next.js API
-			// ──────────────────────────────────────────────
 			const saveFormData = new FormData();
 			saveFormData.append("image", image);
-
 			setUploadProgress(20);
-
 			const saveRes = await fetch("/api/upload", {
 				method: "POST",
 				body: saveFormData,
 			});
-
 			const saveData = await saveRes.json();
-
 			if (!saveRes.ok) {
 				toast.error(saveData.error || "Failed to save image");
 				setIsUploading(false);
 				return;
 			}
-
 			const savedImageId = saveData.image.id;
-			setUploadedImageId(savedImageId);
 			setUploadProgress(40);
 			toast.success("Image saved!");
 
-			// ──────────────────────────────────────────────
-			// STEP 2: Send image to ML model for analysis
-			// ──────────────────────────────────────────────
 			setIsAnalyzing(true);
-
 			gsap.to(".scan-overlay", {
 				y: "100%",
 				duration: 2,
 				ease: "linear",
 				repeat: 0,
 			});
-
 			const mlFormData = new FormData();
 			mlFormData.append("image", image);
-
 			setUploadProgress(60);
-
 			const mlRes = await fetch("http://127.0.0.1:8000/api/predict/", {
 				method: "POST",
 				body: mlFormData,
 			});
-
 			setUploadProgress(80);
-
 			const mlData = await mlRes.json();
-
 			if (!mlRes.ok) {
 				toast.error("ML analysis failed");
 				setIsUploading(false);
 				setIsAnalyzing(false);
 				return;
 			}
-
 			setUploadProgress(100);
+			setMlResult(mlData);
 
-			const confidencePercent = Math.round(mlData.confidence * 100);
-
-			const analysisResult: AnalysisResultData = {
-				score: confidencePercent,
-				label: mlData.prediction,
-				details: mlData.explanation,
-			};
-
-			// ──────────────────────────────────────────────
-			// STEP 3: Save analysis result to DB
-			// ──────────────────────────────────────────────
 			await fetch("/api/analyze", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					imageId: savedImageId,
-					score: confidencePercent,
+					score: toStoredScore(mlData.confidence),
 					label: mlData.prediction,
 					details: mlData.explanation,
+					gradcam: mlData.gradcam ?? null,
+					compressionScore: clientMetrics.compressionScore,
+					noiseScore: clientMetrics.noiseScore,
+					edgeScore: clientMetrics.edgeScore,
+					mlResponse: mlData,
 				}),
 			}).catch(() => {});
-
-			setResult(analysisResult);
-			if (mlData.gradcam) {
-				setGradcamImage(`data:image/png;base64,${mlData.gradcam}`);
-			}
 
 			toast.success("Analysis complete!");
 			setIsUploading(false);
@@ -290,11 +238,10 @@ export default function UploadPage() {
 		}
 	};
 
-	// ─── Reset — properly clear state and re-show dropzone ──
 	const handleReset = () => {
-		const previewEl = document.querySelector(".preview-container");
-		if (previewEl) {
-			gsap.to(previewEl, {
+		const el = document.querySelector(".preview-container");
+		if (el) {
+			gsap.to(el, {
 				scale: 0.95,
 				opacity: 0,
 				duration: 0.3,
@@ -304,88 +251,83 @@ export default function UploadPage() {
 			resetState();
 		}
 	};
-
 	const resetState = () => {
 		setImage(null);
 		setPreview(null);
-		setResult(null);
-		setUploadedImageId(null);
+		setMlResult(null);
 		setUploadProgress(0);
-		setGradcamImage(null);
 		setForensicMetrics(null);
 		setIsUploading(false);
 		setIsAnalyzing(false);
-
 		requestAnimationFrame(() => {
-			const dropzone = dropZoneRef.current;
-			if (dropzone) {
+			const dz = dropZoneRef.current;
+			if (dz)
 				gsap.fromTo(
-					dropzone,
+					dz,
 					{ scale: 0.95, opacity: 0 },
 					{ scale: 1, opacity: 1, duration: 0.4, ease: "power3.out" },
 				);
-			}
 		});
 	};
 
-	// ─── Build breakdown metrics (real when available) ──
-	const getBreakdownMetrics = () => {
-		if (forensicMetrics) {
-			return [
-				{
-					label: "Compression Analysis",
-					value: forensicMetrics.compressionScore,
-					info: METRIC_INFO.compression,
-				},
-				{
-					label: "Noise Pattern Check",
-					value: forensicMetrics.noiseScore,
-					info: METRIC_INFO.noise,
-				},
-				{
-					label: "Metadata Integrity",
-					value: result && result.score >= 70 ? 90 : 55,
-					info: METRIC_INFO.metadata,
-				},
-				{
-					label: "Edge Consistency",
-					value: forensicMetrics.edgeScore,
-					info: METRIC_INFO.edge,
-				},
-			];
-		}
-		// Fallback mock if client analysis didn't run
-		const isGood = result && result.score >= 70;
-		return [
-			{
-				label: "Compression Analysis",
-				value: isGood ? 92 : 34,
-				info: METRIC_INFO.compression,
-			},
-			{
-				label: "Noise Pattern Check",
-				value: isGood ? 88 : 28,
-				info: METRIC_INFO.noise,
-			},
-			{
-				label: "Metadata Integrity",
-				value: isGood ? 95 : 51,
-				info: METRIC_INFO.metadata,
-			},
-			{
-				label: "Edge Consistency",
-				value: isGood ? 90 : 42,
-				info: METRIC_INFO.edge,
-			},
-		];
+	const isAuthentic = mlResult?.prediction === "AUTHENTIC";
+	const reliabilityColor = (r?: string) => {
+		if (r === "HIGH")
+			return "bg-fortify-success/15 text-fortify-success border-fortify-success/25";
+		if (r === "MEDIUM")
+			return "bg-fortify-warning/15 text-fortify-warning border-fortify-warning/25";
+		return "bg-fortify-danger/15 text-fortify-danger border-fortify-danger/25";
 	};
+	const scoreColor = (score?: number, invert = false) => {
+		const raw = typeof score === "number" ? score : 0;
+		const val = invert ? 100 - raw : raw;
+		if (val >= 70) return "#00ff88";
+		if (val >= 40) return "#ffaa00";
+		return "#ff3366";
+	};
+	const richMetadata = hasRichMetadata(mlResult?.metadata);
+	const bottomArtifacts = [
+		{
+			title: "Grad-CAM Attention",
+			badge: "EfficientNet-B3",
+			description:
+				"Neural attention heatmap showing the regions most responsible for the model's decision.",
+			src: normalizeImageSource(mlResult?.gradcam),
+		},
+		{
+			title: "ELA Artifact",
+			badge: "Error Level Analysis",
+			description:
+				"Compression-difference map used to reveal edited or synthetically reconstructed regions.",
+			src: normalizeImageSource(mlResult?.ela_image),
+		},
+		{
+			title: mlResult?.upsampling_image
+				? "GAN Upsampling Artifact"
+				: "Sensor Noise Artifact",
+			badge: mlResult?.upsampling_image ? "GAN Trace" : "Noise Trace",
+			description: mlResult?.upsampling_image
+				? "Periodic upsampling traces commonly associated with GAN image generation."
+				: "Residual sensor-noise view highlighting irregular synthetic patterns.",
+			src: normalizeImageSource(
+				mlResult?.upsampling_image ?? mlResult?.noise_image,
+			),
+		},
+	].filter(
+		(
+			artifact,
+		): artifact is {
+			title: string;
+			badge: string;
+			description: string;
+			src: string;
+		} => Boolean(artifact.src),
+	);
 
 	return (
 		<div ref={containerRef} className="min-h-screen bg-fortify-bg relative">
-			{/* Background */}
 			<div className="absolute inset-0 grid-bg opacity-50" />
 
-			{/* ─── Top Navigation ────────────────────────── */}
 			<nav className="relative z-20 border-b border-fortify-border bg-fortify-surface/80 backdrop-blur-xl">
 				<div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
 					<Link href="/dashboard" className="flex items-center gap-3">
@@ -397,7 +339,6 @@ export default function UploadPage() {
 							SCAN
 						</span>
 					</Link>
-
 					<Link
 						href="/dashboard"
 						className="btn-ghost !py-2 !px-4 !text-xs flex items-center gap-2">
@@ -414,8 +355,7 @@ export default function UploadPage() {
 				</div>
 			</nav>
 
-			{/* ─── Main Content ──────────────────────────── */}
-			<main className="relative z-10 max-w-4xl mx-auto px-6 py-10">
+			<main className="relative z-10 max-w-5xl mx-auto px-6 py-10">
 				<div className="upload-fade mb-8">
 					<h2 className="font-display text-2xl sm:text-3xl font-bold text-fortify-text tracking-tight">
 						Image <span className="text-gradient">Forensic Scan</span>
@@ -427,7 +367,7 @@ export default function UploadPage() {
 				</div>
 
 				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-					{/* ─── Left: Upload Area ───────────────────── */}
+					{/* LEFT: Upload */}
 					<div className="upload-fade">
 						{!preview ? (
 							<div
@@ -435,11 +375,7 @@ export default function UploadPage() {
 								onDragOver={handleDragOver}
 								onDragLeave={handleDragLeave}
 								onDrop={handleDrop}
-								className={`glass-card p-8 flex flex-col items-center justify-center min-h-[360px] cursor-pointer transition-all duration-300 ${
-									isDragOver
-										? "border-fortify-accent bg-fortify-accent/5 shadow-[0_0_30px_rgba(0,229,255,0.15)]"
-										: ""
-								}`}
+								className={`glass-card p-8 flex flex-col items-center justify-center min-h-[360px] cursor-pointer transition-all duration-300 ${isDragOver ? "border-fortify-accent bg-fortify-accent/5 shadow-[0_0_30px_rgba(0,229,255,0.15)]" : ""}`}
 								onClick={() =>
 									document.getElementById("file-input")?.click()
 								}>
@@ -453,13 +389,8 @@ export default function UploadPage() {
 									}
 									className="hidden"
 								/>
-
 								<div
-									className={`w-20 h-20 rounded-2xl border-2 border-dashed flex items-center justify-center mb-6 transition-all duration-300 ${
-										isDragOver
-											? "border-fortify-accent text-fortify-accent scale-110"
-											: "border-fortify-border text-fortify-muted"
-									}`}>
+									className={`w-20 h-20 rounded-2xl border-2 border-dashed flex items-center justify-center mb-6 transition-all duration-300 ${isDragOver ? "border-fortify-accent text-fortify-accent scale-110" : "border-fortify-border text-fortify-muted"}`}>
 									<svg
 										className="w-10 h-10"
 										viewBox="0 0 24 24"
@@ -471,7 +402,6 @@ export default function UploadPage() {
 										<line x1="12" y1="3" x2="12" y2="15" />
 									</svg>
 								</div>
-
 								<p className="font-body text-fortify-text text-center mb-2">
 									{isDragOver ? (
 										<span className="text-fortify-accent">
@@ -482,20 +412,18 @@ export default function UploadPage() {
 									)}
 								</p>
 								<p className="font-mono text-xs text-fortify-muted">
-									or click to browse • JPEG, PNG, WebP, GIF • Max 10MB
+									or click to browse &bull; JPEG, PNG, WebP, GIF &bull;
+									Max 10MB
 								</p>
 							</div>
 						) : (
 							<div className="preview-container glass-card overflow-hidden">
-								{/* Image preview */}
 								<div className="relative">
 									<img
 										src={preview}
 										alt="Preview"
 										className="w-full h-64 object-cover"
 									/>
-
-									{/* Scanning overlay */}
 									{isAnalyzing && (
 										<div className="absolute inset-0 bg-fortify-bg/30">
 											<div
@@ -512,15 +440,13 @@ export default function UploadPage() {
 												<div className="flex flex-col items-center gap-3">
 													<div className="w-10 h-10 border-2 border-fortify-accent border-t-transparent rounded-full animate-spin" />
 													<span className="font-mono text-xs text-fortify-accent animate-pulse">
-														ANALYZING ARTIFACTS...
+														NEURAL FORENSIC ANALYSIS...
 													</span>
 												</div>
 											</div>
 										</div>
 									)}
 								</div>
-
-								{/* File info */}
 								<div className="p-4">
 									<div className="flex items-center justify-between mb-3">
 										<div>
@@ -532,7 +458,7 @@ export default function UploadPage() {
 													(image.size / 1024 / 1024).toFixed(
 														2,
 													)}{" "}
-												MB •{" "}
+												MB &bull;{" "}
 												{image?.type.split("/")[1].toUpperCase()}
 											</p>
 										</div>
@@ -552,8 +478,6 @@ export default function UploadPage() {
 											</button>
 										)}
 									</div>
-
-									{/* Upload progress */}
 									{(isUploading || isAnalyzing) && (
 										<div className="mb-3">
 											<div className="flex justify-between text-xs font-mono text-fortify-muted mb-1">
@@ -574,9 +498,7 @@ export default function UploadPage() {
 											</div>
 										</div>
 									)}
-
-									{/* Action button */}
-									{!isUploading && !isAnalyzing && !result && (
+									{!isUploading && !isAnalyzing && !mlResult && (
 										<button
 											onClick={handleUpload}
 											className="btn-glow w-full !py-2.5 flex items-center justify-center gap-2">
@@ -597,9 +519,9 @@ export default function UploadPage() {
 						)}
 					</div>
 
-					{/* ─── Right: Results Area ─────────────────── */}
+					{/* RIGHT: Results */}
 					<div className="upload-fade">
-						{!result ? (
+						{!mlResult ? (
 							<div className="glass-card p-8 min-h-[360px] flex flex-col items-center justify-center">
 								<div className="w-16 h-16 rounded-full border border-fortify-border bg-fortify-card flex items-center justify-center mb-4">
 									<svg
@@ -616,180 +538,434 @@ export default function UploadPage() {
 									Upload an image to see forensic analysis results
 								</p>
 								<p className="font-mono text-xs text-fortify-muted/60 text-center mt-2">
-									Neural engine will scan for manipulation artifacts
+									EfficientNet-B3 + 6 forensic modules
 								</p>
 							</div>
 						) : (
 							<div
 								ref={resultRef}
 								className="glass-card overflow-hidden">
-								{/* Result header */}
+								{/* Verdict */}
 								<div
-									className={`p-6 border-b ${
-										result.label === "Authentic"
-											? "border-fortify-success/20 bg-fortify-success/5"
-											: "border-fortify-danger/20 bg-fortify-danger/5"
-									}`}>
-									<div className="flex items-center gap-3 mb-3">
-										{result.label === "Authentic" ? (
-											<div className="w-10 h-10 rounded-full bg-fortify-success/20 flex items-center justify-center">
-												<svg
-													className="w-5 h-5 text-fortify-success"
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													strokeWidth="2.5">
-													<path d="M9 12l2 2 4-4" />
-													<circle cx="12" cy="12" r="10" />
-												</svg>
+									className={`p-5 border-b ${isAuthentic ? "border-fortify-success/20 bg-fortify-success/5" : "border-fortify-danger/20 bg-fortify-danger/5"}`}>
+									<div className="flex items-center justify-between">
+										<div className="flex items-center gap-3">
+											<div
+												className={`w-10 h-10 rounded-full flex items-center justify-center ${isAuthentic ? "bg-fortify-success/20" : "bg-fortify-danger/20"}`}>
+												{isAuthentic ? (
+													<svg
+														className="w-5 h-5 text-fortify-success"
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														strokeWidth="2.5">
+														<path d="M9 12l2 2 4-4" />
+														<circle cx="12" cy="12" r="10" />
+													</svg>
+												) : (
+													<svg
+														className="w-5 h-5 text-fortify-danger"
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														strokeWidth="2.5">
+														<path d="M12 9v4M12 17h.01" />
+														<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+													</svg>
+												)}
 											</div>
-										) : (
-											<div className="w-10 h-10 rounded-full bg-fortify-danger/20 flex items-center justify-center">
-												<svg
-													className="w-5 h-5 text-fortify-danger"
-													viewBox="0 0 24 24"
-													fill="none"
-													stroke="currentColor"
-													strokeWidth="2.5">
-													<path d="M12 9v4M12 17h.01" />
-													<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-												</svg>
+											<div>
+												<p className="font-display text-xs uppercase tracking-wider text-fortify-muted">
+													Verdict
+												</p>
+												<p
+													className={`font-display text-lg font-bold ${isAuthentic ? "text-fortify-success" : "text-fortify-danger"}`}>
+													{mlResult.prediction}
+												</p>
 											</div>
-										)}
-										<div>
-											<p className="font-display text-xs uppercase tracking-wider text-fortify-muted">
-												Verdict
-											</p>
-											<p
-												className={`font-display text-lg font-bold ${
-													result.label === "Authentic"
-														? "text-fortify-success"
-														: "text-fortify-danger"
-												}`}>
-												{result.label}
-											</p>
 										</div>
+										<span
+											className={`px-3 py-1 rounded-lg text-[10px] font-mono font-semibold border ${reliabilityColor(mlResult.detection_reliability)}`}>
+											{mlResult.detection_reliability}
+										</span>
 									</div>
 								</div>
 
-								{/* Score display */}
-								<div className="p-6">
-									<div className="flex items-center justify-center mb-1">
-										<div className="relative w-36 h-36">
-											<svg
-												className="w-full h-full -rotate-90"
-												viewBox="0 0 120 120">
-												<circle
-													cx="60"
-													cy="60"
-													r="52"
-													fill="none"
-													stroke="#1a2332"
-													strokeWidth="8"
+								<div className="p-5 space-y-4">
+									{/* Explanation */}
+									<div className="glass-card p-4 !bg-fortify-bg/50">
+										<p className="font-mono text-xs text-fortify-muted uppercase tracking-wider mb-2">
+											Analysis
+										</p>
+										<p className="font-body text-sm text-fortify-text leading-relaxed">
+											{mlResult.explanation}
+										</p>
+									</div>
+
+									{/* Face + Hash */}
+									<div className="grid grid-cols-2 gap-3">
+										<div className="p-3 rounded-lg bg-fortify-bg/40 border border-fortify-border/40">
+											<p className="font-mono text-[9px] text-fortify-muted uppercase mb-1">
+												Face Detected
+											</p>
+											<div className="flex items-center gap-2">
+												<div
+													className={`w-2 h-2 rounded-full ${mlResult.face_detected ? "bg-fortify-success" : "bg-fortify-danger"}`}
 												/>
-												<circle
-													cx="60"
-													cy="60"
-													r="52"
-													fill="none"
-													stroke={
-														result.score >= 70
-															? "#00ff88"
-															: result.score >= 50
-																? "#ffaa00"
-																: "#ff3366"
-													}
-													strokeWidth="8"
-													strokeLinecap="round"
-													strokeDasharray={`${(result.score / 100) * 326.7} 326.7`}
-													className="transition-all duration-1000"
-													style={{
-														filter: `drop-shadow(0 0 8px ${
-															result.score >= 70
-																? "rgba(0,255,136,0.4)"
-																: result.score >= 50
-																	? "rgba(255,170,0,0.4)"
-																	: "rgba(255,51,102,0.4)"
-														})`,
-													}}
-												/>
-											</svg>
-											<div className="absolute inset-0 flex flex-col items-center justify-center">
-												<span
-													ref={scoreRef}
-													className={`font-display text-3xl font-black ${
-														result.score >= 70
-															? "text-fortify-success"
-															: result.score >= 50
-																? "text-fortify-warning"
-																: "text-fortify-danger"
-													}`}>
-													0%
-												</span>
-												<span className="font-mono text-[10px] text-fortify-muted uppercase">
-													Confidence
+												<span className="font-mono text-xs text-fortify-text">
+													{mlResult.face_detected ? "Yes" : "No"}
 												</span>
 											</div>
 										</div>
+										<div className="p-3 rounded-lg bg-fortify-bg/40 border border-fortify-border/40">
+											<p className="font-mono text-[9px] text-fortify-muted uppercase mb-1">
+												SHA-256
+											</p>
+											<p
+												className="font-mono text-[10px] text-fortify-accent truncate"
+												title={mlResult.sha256_hash}>
+												{mlResult.sha256_hash?.slice(0, 16)}...
+											</p>
+										</div>
 									</div>
 
-									{/* Confidence tooltip */}
-									<p className="text-center font-mono text-[10px] text-fortify-muted/50 mb-5">
-										AI model confidence score
-										<InfoTooltip text={METRIC_INFO.confidence} />
-									</p>
-
-									{/* Details */}
-									<div className="glass-card p-4 mb-4 !bg-fortify-bg/50">
-										<p className="font-mono text-xs text-fortify-muted uppercase tracking-wider mb-2">
-											Analysis Details
-										</p>
-										<p className="font-body text-sm text-fortify-text leading-relaxed">
-											{result.details}
-										</p>
+									{/* Metadata */}
+									<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+										<div className="flex justify-between items-center mb-2">
+											<span className="font-mono text-xs text-fortify-text">
+												Image Metadata
+												<InfoTooltip
+													text={FORENSIC_INFO.metadata}
+												/>
+											</span>
+											<span
+												className={`px-2 py-0.5 rounded text-[9px] font-mono font-semibold ${richMetadata ? "bg-fortify-success/10 text-fortify-success" : "bg-fortify-warning/10 text-fortify-warning"}`}>
+												{richMetadata ? "PRESENT" : "MINIMAL"}
+											</span>
+										</div>
+										{mlResult.metadata &&
+											Object.entries(mlResult.metadata).map(
+												([key, value]) => (
+													<div
+														key={key}
+														className="flex justify-between items-start py-1 border-b border-fortify-border/20 last:border-0">
+														<span className="font-mono text-[10px] text-fortify-muted capitalize">
+															{key.replace(/_/g, " ")}
+														</span>
+														<span
+															className="font-mono text-[10px] text-fortify-text/80 text-right max-w-[60%] truncate"
+															title={String(value)}>
+															{String(value)}
+														</span>
+													</div>
+												),
+											)}
 									</div>
 
-									{/* ─── Forensic Breakdown with Real Metrics + Tooltips ─── */}
-									<div className="space-y-3">
-										{getBreakdownMetrics().map((item, i) => (
-											<div key={i}>
-												<div className="flex justify-between text-xs mb-1">
-													<span className="font-mono text-fortify-muted">
-														{item.label}
-														<InfoTooltip text={item.info} />
+									{/* Forensic Modules */}
+									<div>
+										<p className="font-mono text-xs text-fortify-muted uppercase tracking-wider mb-3">
+											Forensic Analysis Modules
+										</p>
+										<div className="space-y-2.5">
+											{/* ELA */}
+											<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+												<div className="flex justify-between items-center mb-1.5">
+													<span className="font-mono text-xs text-fortify-text">
+														Error Level Analysis
+														<InfoTooltip
+															text={FORENSIC_INFO.ela}
+														/>
 													</span>
 													<span
-														className={`font-mono font-semibold ${
-															item.value >= 70
-																? "text-fortify-success"
-																: item.value >= 50
-																	? "text-fortify-warning"
-																	: "text-fortify-danger"
-														}`}>
-														{item.value}%
+														className="font-mono text-xs font-semibold"
+														style={{
+															color: scoreColor(
+																mlResult.ela_score,
+																true,
+															),
+														}}>
+														{mlResult.ela_score?.toFixed(1)}
 													</span>
 												</div>
-												<div className="h-1 rounded-full bg-fortify-border overflow-hidden">
+												<div className="h-1 rounded-full bg-fortify-border overflow-hidden mb-1.5">
 													<div
 														className="h-full rounded-full transition-all duration-1000"
 														style={{
-															width: `${item.value}%`,
-															background:
-																item.value >= 70
-																	? "#00ff88"
-																	: item.value >= 50
-																		? "#ffaa00"
-																		: "#ff3366",
-															transitionDelay: `${i * 150}ms`,
+															width: `${Math.min(mlResult.ela_score, 100)}%`,
+															background: scoreColor(
+																mlResult.ela_score,
+																true,
+															),
 														}}
 													/>
 												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60">
+													{mlResult.ela_interpretation}
+												</p>
+												<ForensicImage
+													src={mlResult.ela_image}
+													alt="ELA Artifact"
+												/>
 											</div>
-										))}
+
+											{/* Sensor Noise */}
+											<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+												<div className="flex justify-between items-center mb-1.5">
+													<span className="font-mono text-xs text-fortify-text">
+														Sensor Noise
+														<InfoTooltip
+															text={FORENSIC_INFO.noise}
+														/>
+													</span>
+													<span className="font-mono text-xs font-semibold text-fortify-accent">
+														{mlResult.sensor_noise?.noise_score?.toFixed(
+															2,
+														)}
+													</span>
+												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60 mb-2">
+													{
+														mlResult.sensor_noise
+															?.noise_interpretation
+													}
+												</p>
+												<div className="flex justify-between items-center mb-1">
+													<span className="font-mono text-[10px] text-fortify-muted">
+														PRNU Pattern
+														<InfoTooltip
+															text={FORENSIC_INFO.prnu}
+														/>
+													</span>
+													<span className="font-mono text-[10px] font-semibold text-fortify-muted">
+														{mlResult.sensor_noise?.prnu_score?.toFixed(
+															4,
+														)}
+													</span>
+												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60">
+													{
+														mlResult.sensor_noise
+															?.prnu_interpretation
+													}
+												</p>
+												<ForensicImage
+													src={mlResult.noise_image}
+													alt="Noise Residual"
+												/>
+											</div>
+
+											{/* Upsampling */}
+											<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+												<div className="flex justify-between items-center mb-1.5">
+													<span className="font-mono text-xs text-fortify-text">
+														GAN Upsampling
+														<InfoTooltip
+															text={FORENSIC_INFO.upsampling}
+														/>
+													</span>
+													<span
+														className="font-mono text-xs font-semibold"
+														style={{
+															color: scoreColor(
+																mlResult.upsampling_analysis
+																	?.upsampling_score,
+																true,
+															),
+														}}>
+														{mlResult.upsampling_analysis?.upsampling_score?.toFixed(
+															1,
+														)}
+													</span>
+												</div>
+												<div className="h-1 rounded-full bg-fortify-border overflow-hidden mb-1.5">
+													<div
+														className="h-full rounded-full transition-all duration-1000"
+														style={{
+															width: `${Math.min(mlResult.upsampling_analysis?.upsampling_score ?? 0, 100)}%`,
+															background: scoreColor(
+																mlResult.upsampling_analysis
+																	?.upsampling_score,
+																true,
+															),
+														}}
+													/>
+												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60">
+													{
+														mlResult.upsampling_analysis
+															?.upsampling_interpretation
+													}
+												</p>
+												<ForensicImage
+													src={mlResult.upsampling_image}
+													alt="Upsampling Artifact"
+												/>
+											</div>
+
+											{/* Landmark */}
+											<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+												<div className="flex justify-between items-center mb-1.5">
+													<span className="font-mono text-xs text-fortify-text">
+														Facial Landmarks
+														<InfoTooltip
+															text={FORENSIC_INFO.landmark}
+														/>
+													</span>
+													<span
+														className="font-mono text-xs font-semibold"
+														style={{
+															color: scoreColor(
+																mlResult.landmark_analysis
+																	?.landmark_score,
+																true,
+															),
+														}}>
+														{mlResult.landmark_analysis?.landmark_score?.toFixed(
+															1,
+														)}
+													</span>
+												</div>
+												<div className="h-1 rounded-full bg-fortify-border overflow-hidden mb-1.5">
+													<div
+														className="h-full rounded-full transition-all duration-1000"
+														style={{
+															width: `${Math.min(mlResult.landmark_analysis?.landmark_score ?? 0, 100)}%`,
+															background: scoreColor(
+																mlResult.landmark_analysis
+																	?.landmark_score,
+																true,
+															),
+														}}
+													/>
+												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60">
+													{
+														mlResult.landmark_analysis
+															?.landmark_interpretation
+													}
+												</p>
+											</div>
+
+											{/* Texture */}
+											<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+												<div className="flex justify-between items-center mb-1.5">
+													<span className="font-mono text-xs text-fortify-text">
+														Texture Analysis
+														<InfoTooltip
+															text={FORENSIC_INFO.texture}
+														/>
+													</span>
+													<span
+														className="font-mono text-xs font-semibold"
+														style={{
+															color: scoreColor(
+																mlResult.texture_analysis
+																	?.texture_score,
+																true,
+															),
+														}}>
+														{mlResult.texture_analysis?.texture_score?.toFixed(
+															1,
+														)}
+													</span>
+												</div>
+												<div className="h-1 rounded-full bg-fortify-border overflow-hidden mb-1.5">
+													<div
+														className="h-full rounded-full transition-all duration-1000"
+														style={{
+															width: `${Math.min(mlResult.texture_analysis?.texture_score ?? 0, 100)}%`,
+															background: scoreColor(
+																mlResult.texture_analysis
+																	?.texture_score,
+																true,
+															),
+														}}
+													/>
+												</div>
+												<p className="font-mono text-[10px] text-fortify-muted/60">
+													{
+														mlResult.texture_analysis
+															?.texture_interpretation
+													}
+												</p>
+											</div>
+
+											{/* Client-side */}
+											{forensicMetrics && (
+												<>
+													<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+														<div className="flex justify-between items-center mb-1.5">
+															<span className="font-mono text-xs text-fortify-text">
+																Compression
+																<InfoTooltip
+																	text={
+																		FORENSIC_INFO.compression
+																	}
+																/>
+															</span>
+															<span
+																className="font-mono text-xs font-semibold"
+																style={{
+																	color: scoreColor(
+																		forensicMetrics.compressionScore,
+																	),
+																}}>
+																{
+																	forensicMetrics.compressionScore
+																}
+																%
+															</span>
+														</div>
+														<div className="h-1 rounded-full bg-fortify-border overflow-hidden">
+															<div
+																className="h-full rounded-full transition-all duration-1000"
+																style={{
+																	width: `${forensicMetrics.compressionScore}%`,
+																	background: scoreColor(
+																		forensicMetrics.compressionScore,
+																	),
+																}}
+															/>
+														</div>
+													</div>
+													<div className="p-3 rounded-lg bg-fortify-bg/30 border border-fortify-border/30">
+														<div className="flex justify-between items-center mb-1.5">
+															<span className="font-mono text-xs text-fortify-text">
+																Edge Consistency
+																<InfoTooltip
+																	text={FORENSIC_INFO.edge}
+																/>
+															</span>
+															<span
+																className="font-mono text-xs font-semibold"
+																style={{
+																	color: scoreColor(
+																		forensicMetrics.edgeScore,
+																	),
+																}}>
+																{forensicMetrics.edgeScore}%
+															</span>
+														</div>
+														<div className="h-1 rounded-full bg-fortify-border overflow-hidden">
+															<div
+																className="h-full rounded-full transition-all duration-1000"
+																style={{
+																	width: `${forensicMetrics.edgeScore}%`,
+																	background: scoreColor(
+																		forensicMetrics.edgeScore,
+																	),
+																}}
+															/>
+														</div>
+													</div>
+												</>
+											)}
+										</div>
 									</div>
 
-									{/* ─── Disclaimer Box ─────────────────────── */}
-									<div className="mt-5 p-3 rounded-lg border border-fortify-border/40 bg-fortify-bg/40">
+									{/* Disclaimer */}
+									<div className="p-3 rounded-lg border border-fortify-border/40 bg-fortify-bg/40">
 										<div className="flex items-start gap-2">
 											<svg
 												className="w-3.5 h-3.5 text-fortify-accent/40 mt-0.5 flex-shrink-0"
@@ -801,27 +977,20 @@ export default function UploadPage() {
 												<path d="M12 16v-4M12 8h.01" />
 											</svg>
 											<p className="font-mono text-[10px] text-fortify-muted/60 leading-relaxed">
-												Compression, noise, and edge scores are
-												computed client-side using pixel-level
-												analysis (Laplacian variance, Sobel edge
-												detection, JPEG 8×8 block analysis). These
-												are statistical indicators — not definitive
-												proof of manipulation. The main verdict is
-												determined by the AI deep learning model.
-												Hover the{" "}
-												<span className="inline-flex items-center justify-center w-3 h-3 rounded-full border border-fortify-muted/40 text-[7px] font-mono leading-none align-middle">
-													?
-												</span>{" "}
-												icons for detailed explanations of each
-												metric.
+												Verdict determined by custom EfficientNet-B3
+												with SE attention, fused with 6 forensic
+												modules: Error Level Analysis, sensor
+												noise/PRNU, GAN upsampling detection, facial
+												landmark consistency, and GLCM texture
+												analysis. Detection reliability indicates
+												overall certainty.
 											</p>
 										</div>
 									</div>
 
-									{/* Scan another button */}
 									<button
 										onClick={handleReset}
-										className="btn-ghost w-full mt-6 !py-2.5 flex items-center justify-center gap-2">
+										className="btn-ghost w-full !py-2.5 flex items-center justify-center gap-2">
 										<svg
 											className="w-4 h-4"
 											viewBox="0 0 24 24"
@@ -839,21 +1008,34 @@ export default function UploadPage() {
 					</div>
 				</div>
 
-				{/* GradCAM Visualization */}
-				{gradcamImage && (
-					<div className="mt-6">
-						<div className="glass-card p-6 !bg-fortify-bg/60 backdrop-blur-xl border border-fortify-accent/20">
-							<p className="font-mono text-xs text-fortify-muted uppercase tracking-wider mb-4">
-								Grad-CAM Visualization
-							</p>
-							<div className="relative group overflow-hidden rounded-xl">
-								<img
-									ref={gradcamRef}
-									src={gradcamImage}
-									alt="GradCAM Heatmap"
-									className="w-full rounded-xl border border-fortify-border"
-								/>
-							</div>
+				{/* Artifact Gallery */}
+				{bottomArtifacts.length > 0 && (
+					<div className="mt-6 upload-fade">
+						<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+							{bottomArtifacts.map((artifact) => (
+								<div
+									key={artifact.title}
+									className="glass-card p-4 !bg-fortify-bg/60 backdrop-blur-xl border border-fortify-accent/20">
+									<div className="flex items-center justify-between mb-3 gap-3">
+										<p className="font-mono text-xs text-fortify-muted uppercase tracking-wider">
+											{artifact.title}
+										</p>
+										<span className="px-2 py-0.5 rounded text-[9px] font-mono bg-fortify-accent/10 text-fortify-accent border border-fortify-accent/20 whitespace-nowrap">
+											{artifact.badge}
+										</span>
+									</div>
+									<div className="aspect-square overflow-hidden rounded-xl border border-fortify-border bg-fortify-bg/40">
+										<img
+											src={artifact.src}
+											alt={artifact.title}
+											className="w-full h-full object-cover"
+										/>
+									</div>
+									<p className="mt-3 font-mono text-[10px] text-fortify-muted/50 leading-relaxed">
+										{artifact.description}
+									</p>
+								</div>
+							))}
 						</div>
 					</div>
 				)}
@@ -861,3 +1043,4 @@ export default function UploadPage() {
 		</div>
 	);
 }
+

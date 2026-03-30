@@ -66,6 +66,7 @@ model AnalysisResult {
   label            String
   details          String
   gradcam          String?
+  mlResponse       Json?
   compressionScore Int?
   noiseScore       Int?
   edgeScore        Int?

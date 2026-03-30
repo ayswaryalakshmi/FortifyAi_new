@@ -52,7 +52,7 @@ export async function GET(req: Request) {
       labels.push(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }));
     }
 
-    function countPerDay(items: { createdAt: Date }[]) {
+    const countPerDay = (items: { createdAt: Date }[]) => {
       return labels.map((label) => {
         const count = items.filter((item) => {
           const label2 = new Date(item.createdAt).toLocaleDateString("en-US", {
@@ -62,13 +62,13 @@ export async function GET(req: Request) {
         }).length;
         return { date: label, count };
       });
-    }
+    };
 
     // ── Overall growth — cumulative by month ─────────
-    function buildOverallGrowth(
+    const buildOverallGrowth = (
       users: { createdAt: Date }[],
       uploads: { createdAt: Date }[]
-    ) {
+    ) => {
       const toMonthKey = (d: Date) =>
         d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 
@@ -100,7 +100,7 @@ export async function GET(req: Request) {
         ).length;
         return { month, users: totalUsers, uploads: totalUploads };
       });
-    }
+    };
 
     // ── Score distribution ────────────────────────────
     const high   = analyses.filter((a) => a.score >= 70).length;
