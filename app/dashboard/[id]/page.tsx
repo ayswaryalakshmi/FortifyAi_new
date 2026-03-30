@@ -1048,10 +1048,6 @@ export default function ScanDetailPage() {
 						<p>
 							<strong>Confidence Score:</strong> {result.score.toFixed(1)}%
 						</p>
-						<p>
-							<strong>Reliability:</strong>{" "}
-							{mlResult?.detection_reliability || "N/A"}
-						</p>
 					</div>
 					{(mlResult?.explanation || result.details) && (
 						<>
