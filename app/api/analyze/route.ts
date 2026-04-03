@@ -45,29 +45,37 @@ export async function POST(req: Request) {
       );
     }
 
+    const updateData: Prisma.AnalysisResultUncheckedUpdateInput = {
+      score: normalizedScore,
+      label,
+      details,
+      gradcam: gradcam ?? null,
+      ...(serializedMlResponse !== undefined
+        ? { mlResponse: serializedMlResponse }
+        : {}),
+      compressionScore: compressionScore ?? null,
+      noiseScore: noiseScore ?? null,
+      edgeScore: edgeScore ?? null,
+    } as unknown as Prisma.AnalysisResultUncheckedUpdateInput;
+
+    const createData: Prisma.AnalysisResultUncheckedCreateInput = {
+      score: normalizedScore,
+      label,
+      details,
+      gradcam: gradcam ?? null,
+      ...(serializedMlResponse !== undefined
+        ? { mlResponse: serializedMlResponse }
+        : {}),
+      compressionScore: compressionScore ?? null,
+      noiseScore: noiseScore ?? null,
+      edgeScore: edgeScore ?? null,
+      imageId,
+    } as unknown as Prisma.AnalysisResultUncheckedCreateInput;
+
     const result = await prisma.analysisResult.upsert({
       where: { imageId },
-      update: {
-        score: normalizedScore, label, details,
-        gradcam: gradcam ?? null,
-        ...(serializedMlResponse !== undefined
-          ? { mlResponse: serializedMlResponse }
-          : {}),
-        compressionScore: compressionScore ?? null,
-        noiseScore: noiseScore ?? null,
-        edgeScore: edgeScore ?? null,
-      },
-      create: {
-        score: normalizedScore, label, details,
-        gradcam: gradcam ?? null,
-        ...(serializedMlResponse !== undefined
-          ? { mlResponse: serializedMlResponse }
-          : {}),
-        compressionScore: compressionScore ?? null,
-        noiseScore: noiseScore ?? null,
-        edgeScore: edgeScore ?? null,
-        imageId,
-      },
+      update: updateData,
+      create: createData,
     });
 
     return NextResponse.json({ message: "Analysis saved", result });

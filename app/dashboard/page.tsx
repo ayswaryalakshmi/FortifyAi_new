@@ -1,7 +1,7 @@
 // app/dashboard/page.tsx
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import gsap from "gsap";
@@ -13,6 +13,8 @@ interface UserSession { userId: string; name: string; email: string; }
 interface FeedbackForm { rating: number; accuracy: string; usability: string; feature: string; suggestion: string; recommend: boolean | null; }
 type FilterStatus = "all" | "authentic" | "flagged" | "pending";
 type SortOption = "newest" | "oldest" | "score-high" | "score-low";
+interface UploadStats { total: number; authentic: number; flagged: number; pending: number; }
+interface PaginationMeta { page: number; pageSize: number; total: number; totalPages: number; hasPreviousPage: boolean; hasNextPage: boolean; }
 
 // ─── Star Rating ──────────────────────────────────────────
 function StarRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -200,32 +202,91 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
 
 // ─── Main Dashboard ───────────────────────────────────────
 export default function DashboardPage() {
+  const PAGE_SIZE = 12;
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<UserSession | null>(null);
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isFetchingImages, setIsFetchingImages] = useState(false);
+  const [hasLoadedImages, setHasLoadedImages] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    pageSize: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+    hasPreviousPage: false,
+    hasNextPage: false,
+  });
+  const [stats, setStats] = useState<UploadStats>({ total: 0, authentic: 0, flagged: 0, pending: 0 });
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [animKey, setAnimKey] = useState(0);
   const [showFeedback, setShowFeedback] = useState(false);
 
+  const fetchUploads = useCallback(async (page: number) => {
+    setIsFetchingImages(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+        search: debouncedSearch,
+        status: filterStatus,
+        sort: sortBy,
+      });
+      const uploadsRes = await fetch(`/api/uploads?${params.toString()}`);
+      if (!uploadsRes.ok) {
+        const data = await uploadsRes.json().catch(() => ({}));
+        toast.error(data.error || "Failed to load scans");
+        return;
+      }
+      const data = await uploadsRes.json();
+      setImages(data.images || []);
+      if (data.pagination) {
+        if (data.pagination.page > data.pagination.totalPages) {
+          setPagination((prev) => ({ ...prev, page: data.pagination.totalPages }));
+          return;
+        }
+        setPagination(data.pagination);
+      }
+      if (data.stats) {
+        setStats(data.stats);
+      }
+    } catch {
+      toast.error("Failed to load scans");
+    } finally {
+      setIsFetchingImages(false);
+      setHasLoadedImages(true);
+    }
+  }, [PAGE_SIZE, debouncedSearch, filterStatus, sortBy]);
+
   useEffect(() => {
-    const fetchData = async () => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const fetchSession = async () => {
       try {
         const sessionRes = await fetch("/api/auth/session");
         const sessionData = await sessionRes.json();
         if (!sessionData.user) { router.push("/login"); return; }
         setUser(sessionData.user);
-        const uploadsRes = await fetch("/api/uploads");
-        if (uploadsRes.ok) { const d = await uploadsRes.json(); setImages(d.images || []); }
       } catch { toast.error("Failed to load dashboard"); }
       finally { setLoading(false); }
     };
-    fetchData();
+    fetchSession();
   }, [router]);
+
+  useEffect(() => {
+    if (!user) return;
+    fetchUploads(pagination.page);
+  }, [user, pagination.page, debouncedSearch, filterStatus, sortBy, fetchUploads]);
 
   useEffect(() => {
     if (loading) return;
@@ -235,22 +296,7 @@ export default function DashboardPage() {
     return () => ctx.revert();
   }, [loading]);
 
-  const filteredImages = useMemo(() => {
-    let result = [...images];
-    if (searchQuery.trim()) { const q = searchQuery.toLowerCase(); result = result.filter((img) => img.filename.toLowerCase().includes(q) || img.result?.label.toLowerCase().includes(q)); }
-    if (filterStatus === "authentic") result = result.filter((img) => img.result?.label === "Authentic");
-    else if (filterStatus === "flagged") result = result.filter((img) => img.result && img.result.label !== "Authentic");
-    else if (filterStatus === "pending") result = result.filter((img) => !img.result);
-    switch (sortBy) {
-      case "newest": result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()); break;
-      case "oldest": result.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()); break;
-      case "score-high": result.sort((a, b) => (b.result?.score ?? -1) - (a.result?.score ?? -1)); break;
-      case "score-low": result.sort((a, b) => (a.result?.score ?? 999) - (b.result?.score ?? 999)); break;
-    }
-    return result;
-  }, [images, searchQuery, filterStatus, sortBy]);
-
-  useEffect(() => { setAnimKey((k) => k + 1); }, [searchQuery, filterStatus, sortBy]);
+  useEffect(() => { setAnimKey((k) => k + 1); }, [images]);
 
   const handleDelete = async (imageId: string, e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
@@ -260,8 +306,23 @@ export default function DashboardPage() {
       const res = await fetch(`/api/uploads/${imageId}`, { method: "DELETE" });
       if (!res.ok) { const data = await res.json(); toast.error(data.error || "Failed to delete"); return; }
       const card = document.getElementById(`card-${imageId}`);
-      if (card) { gsap.to(card, { scale: 0.9, opacity: 0, duration: 0.3, ease: "power2.in", onComplete: () => setImages((prev) => prev.filter((img) => img.id !== imageId)) }); }
-      else { setImages((prev) => prev.filter((img) => img.id !== imageId)); }
+      if (card) {
+        gsap.to(card, {
+          scale: 0.9,
+          opacity: 0,
+          duration: 0.3,
+          ease: "power2.in",
+          onComplete: () => {
+            const nextPage = images.length === 1 && pagination.page > 1 ? pagination.page - 1 : pagination.page;
+            if (nextPage !== pagination.page) setPagination((prev) => ({ ...prev, page: nextPage }));
+            else void fetchUploads(nextPage);
+          },
+        });
+      } else {
+        const nextPage = images.length === 1 && pagination.page > 1 ? pagination.page - 1 : pagination.page;
+        if (nextPage !== pagination.page) setPagination((prev) => ({ ...prev, page: nextPage }));
+        else await fetchUploads(nextPage);
+      }
       toast.success("Scan deleted");
     } catch { toast.error("Delete failed"); }
     finally { setDeletingId(null); }
@@ -290,7 +351,7 @@ export default function DashboardPage() {
     return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   };
 
-  if (loading) {
+  if (loading || !hasLoadedImages) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-fortify-bg">
         <div className="flex flex-col items-center gap-4">
@@ -300,13 +361,6 @@ export default function DashboardPage() {
       </div>
     );
   }
-
-  const stats = {
-    total: images.length,
-    authentic: images.filter((i) => i.result?.label === "Authentic").length,
-    flagged: images.filter((i) => i.result && i.result.label !== "Authentic").length,
-    pending: images.filter((i) => !i.result).length,
-  };
 
   return (
     <div ref={containerRef} className="min-h-screen bg-fortify-bg relative">
@@ -386,18 +440,18 @@ export default function DashboardPage() {
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fortify-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
-                <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search by filename or status..." className="input-field !pl-10 !py-2.5 !text-sm" />
-                {searchQuery && <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-fortify-muted hover:text-fortify-text transition-colors"><svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button>}
+                <input type="text" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setPagination((prev) => ({ ...prev, page: 1 })); }} placeholder="Search by filename or status..." className="input-field !pl-10 !py-2.5 !text-sm" />
+                {searchQuery && <button onClick={() => { setSearchQuery(""); setPagination((prev) => ({ ...prev, page: 1 })); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-fortify-muted hover:text-fortify-text transition-colors"><svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg></button>}
               </div>
               <div className="flex gap-2">
                 {(["all","authentic","flagged","pending"] as FilterStatus[]).map((status) => (
-                  <button key={status} onClick={() => setFilterStatus(status)}
+                  <button key={status} onClick={() => { setFilterStatus(status); setPagination((prev) => ({ ...prev, page: 1 })); }}
                     className={`px-3 py-2 rounded-lg font-mono text-xs uppercase tracking-wider transition-all duration-200 ${filterStatus === status ? "bg-fortify-accent/15 text-fortify-accent border border-fortify-accent/30" : "bg-fortify-bg border border-fortify-border text-fortify-muted hover:border-fortify-accent/20 hover:text-fortify-text"}`}>
                     {status}
                   </button>
                 ))}
               </div>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortOption)} className="input-field !py-2.5 !text-sm !w-auto min-w-[140px] cursor-pointer">
+              <select value={sortBy} onChange={(e) => { setSortBy(e.target.value as SortOption); setPagination((prev) => ({ ...prev, page: 1 })); }} className="input-field !py-2.5 !text-sm !w-auto min-w-[140px] cursor-pointer">
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
                 <option value="score-high">Score: High → Low</option>
@@ -411,27 +465,27 @@ export default function DashboardPage() {
         <div className="dash-static flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <h3 className="font-display text-sm uppercase tracking-wider text-fortify-text">Recent Analyses</h3>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-fortify-card text-fortify-muted border border-fortify-border">{filteredImages.length} of {images.length}</span>
+            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-fortify-card text-fortify-muted border border-fortify-border">{images.length} shown of {pagination.total}</span>
           </div>
           <Link href="/upload" className="font-mono text-xs text-fortify-accent hover:underline">+ Upload New</Link>
         </div>
 
         {/* Cards */}
-        {filteredImages.length === 0 ? (
+        {images.length === 0 ? (
           <div className="glass-card p-12 text-center">
             <div className="w-16 h-16 mx-auto mb-4 rounded-full border border-fortify-border bg-fortify-card flex items-center justify-center">
-              {images.length === 0
+              {stats.total === 0
                 ? <svg className="w-8 h-8 text-fortify-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="M21 15l-5-5L5 21" /></svg>
                 : <svg className="w-8 h-8 text-fortify-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>}
             </div>
-            <p className="font-body text-fortify-muted mb-2">{images.length === 0 ? "No images analyzed yet" : "No results match your filters"}</p>
-            {images.length === 0
+            <p className="font-body text-fortify-muted mb-2">{stats.total === 0 ? "No images analyzed yet" : "No results match your filters"}</p>
+            {stats.total === 0
               ? <Link href="/upload" className="btn-glow !py-2 !px-6 !text-xs inline-flex mt-2">Start Your First Scan</Link>
-              : <button onClick={() => { setSearchQuery(""); setFilterStatus("all"); }} className="btn-ghost !py-2 !px-5 !text-xs inline-flex mt-2">Clear Filters</button>}
+              : <button onClick={() => { setSearchQuery(""); setFilterStatus("all"); setSortBy("newest"); setPagination((prev) => ({ ...prev, page: 1 })); }} className="btn-ghost !py-2 !px-5 !text-xs inline-flex mt-2">Clear Filters</button>}
           </div>
         ) : (
           <div key={animKey} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredImages.map((image, index) => (
+            {images.map((image, index) => (
               <Link key={image.id} href={`/dashboard/${image.id}`} id={`card-${image.id}`}
                 className="card-animate glass-card overflow-hidden group cursor-pointer hover:border-fortify-accent/30 transition-colors duration-300"
                 style={{ animationDelay: `${index * 40}ms` }}>
@@ -479,6 +533,28 @@ export default function DashboardPage() {
             ))}
           </div>
         )}
+
+        <div className="dash-static mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="font-mono text-xs text-fortify-muted">
+            Page {pagination.page} of {pagination.totalPages} {isFetchingImages ? "• Loading..." : ""}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPagination((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))}
+              disabled={!pagination.hasPreviousPage || isFetchingImages}
+              className={`px-4 py-2 rounded-lg font-mono text-xs border transition-all duration-200 ${!pagination.hasPreviousPage || isFetchingImages ? "opacity-40 cursor-not-allowed border-fortify-border text-fortify-muted" : "bg-fortify-bg border-fortify-border text-fortify-muted hover:border-fortify-accent/20 hover:text-fortify-text"}`}>
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setPagination((prev) => ({ ...prev, page: Math.min(prev.totalPages, prev.page + 1) }))}
+              disabled={!pagination.hasNextPage || isFetchingImages}
+              className={`px-4 py-2 rounded-lg font-mono text-xs border transition-all duration-200 ${!pagination.hasNextPage || isFetchingImages ? "opacity-40 cursor-not-allowed border-fortify-border text-fortify-muted" : "bg-fortify-bg border-fortify-border text-fortify-muted hover:border-fortify-accent/20 hover:text-fortify-text"}`}>
+              Next
+            </button>
+          </div>
+        </div>
 
         {/* Feedback Banner */}
         <div className="mt-12 glass-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border-fortify-accent/20">
