@@ -17,6 +17,15 @@ import {
 	toStoredScore,
 } from "@/lib/mlResponse";
 
+interface SavedUpload {
+	id: string;
+	filename: string;
+	url: string;
+	size: number;
+	mimeType: string;
+	createdAt?: string;
+}
+
 function InfoTooltip({ text }: { text: string }) {
 	const [show, setShow] = useState(false);
 	return (
@@ -84,6 +93,7 @@ export default function UploadPage() {
 	const [mlResult, setMlResult] = useState<MLResponse | null>(null);
 	const [forensicMetrics, setForensicMetrics] =
 		useState<ForensicMetrics | null>(null);
+	const [savedUpload, setSavedUpload] = useState<SavedUpload | null>(null);
 
 	useEffect(() => {
 		if (mlResult && resultRef.current) {
@@ -131,6 +141,7 @@ export default function UploadPage() {
 		setImage(file);
 		setMlResult(null);
 		setForensicMetrics(null);
+		setSavedUpload(null);
 		const reader = new FileReader();
 		reader.onload = (e) => setPreview(e.target?.result as string);
 		reader.readAsDataURL(file);
@@ -184,6 +195,7 @@ export default function UploadPage() {
 				return;
 			}
 			const savedImageId = saveData.image.id;
+			setSavedUpload(saveData.image);
 			setUploadProgress(40);
 			toast.success("Image saved!");
 
@@ -258,6 +270,7 @@ export default function UploadPage() {
 		setMlResult(null);
 		setUploadProgress(0);
 		setForensicMetrics(null);
+		setSavedUpload(null);
 		setIsUploading(false);
 		setIsAnalyzing(false);
 		requestAnimationFrame(() => {
@@ -272,12 +285,69 @@ export default function UploadPage() {
 	};
 
 	const isAuthentic = isAuthenticPrediction(mlResult?.prediction);
-	const reliabilityColor = (r?: string) => {
-		if (r === "HIGH")
-			return "bg-fortify-success/15 text-fortify-success border-fortify-success/25";
-		if (r === "MEDIUM")
-			return "bg-fortify-warning/15 text-fortify-warning border-fortify-warning/25";
-		return "bg-fortify-danger/15 text-fortify-danger border-fortify-danger/25";
+	const formatSize = (bytes: number) => {
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+	};
+	const uploadDate = savedUpload?.createdAt
+		? new Date(savedUpload.createdAt).toLocaleDateString()
+		: image
+			? new Date().toLocaleDateString()
+			: "--";
+	const fileMeta = image
+		? [
+				{ label: "Filename", value: image.name },
+				{
+					label: "File Size",
+					value: savedUpload ? formatSize(savedUpload.size) : formatSize(image.size),
+				},
+				{
+					label: "Format",
+					value:
+						(savedUpload?.mimeType ?? image.type)?.split("/")[1]?.toUpperCase() ||
+						"Unknown",
+				},
+				{ label: "Upload Date", value: uploadDate },
+				{
+					label: "Image ID",
+					value: savedUpload?.id ? savedUpload.id.slice(-8).toUpperCase() : "--",
+				},
+				{ label: "Analysis Status", value: mlResult ? "Complete" : "Pending" },
+			]
+		: [];
+	const handleExportJSON = () => {
+		if (!image || !mlResult) return;
+		const report = {
+			image: {
+				id: savedUpload?.id ?? null,
+				filename: savedUpload?.filename ?? image.name,
+				url: savedUpload?.url ?? preview,
+				size: savedUpload?.size ?? image.size,
+				mimeType: savedUpload?.mimeType ?? image.type,
+				createdAt: savedUpload?.createdAt ?? new Date().toISOString(),
+			},
+			result: {
+				score: toStoredScore(mlResult.confidence),
+				label: mlResult.prediction,
+				details: mlResult.explanation,
+				mlResponse: mlResult,
+				forensicMetrics,
+			},
+		};
+
+		const blob = new Blob([JSON.stringify(report, null, 2)], {
+			type: "application/json",
+		});
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `FortifyAI_Report_${(savedUpload?.id ?? image.name).slice(-8)}.json`;
+		document.body.appendChild(a);
+		a.click();
+		a.remove();
+		URL.revokeObjectURL(url);
+		toast.success("JSON exported!");
 	};
 	const scoreColor = (score?: number, invert = false) => {
 		const raw = typeof score === "number" ? score : 0;
@@ -369,7 +439,7 @@ export default function UploadPage() {
 
 				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 					{/* LEFT: Upload */}
-					<div className="upload-fade">
+					<div className="upload-fade space-y-6">
 						{!preview ? (
 							<div
 								ref={dropZoneRef}
@@ -518,6 +588,60 @@ export default function UploadPage() {
 								</div>
 							</div>
 						)}
+
+						{preview && (
+							<div className="glass-card p-6">
+								<h3 className="font-display text-xs uppercase tracking-wider text-fortify-muted mb-4">
+									File Metadata
+								</h3>
+								<div className="grid grid-cols-2 gap-4">
+									{fileMeta.map((item) => (
+										<div
+											key={item.label}
+											className="py-2 border-b border-fortify-border/50 last:border-0">
+											<p className="font-mono text-[10px] text-fortify-muted uppercase tracking-wider mb-0.5">
+												{item.label}
+											</p>
+											<p className="font-body text-sm text-fortify-text truncate">
+												{item.value}
+											</p>
+										</div>
+									))}
+								</div>
+							</div>
+						)}
+
+						{mlResult && (
+							<div className="glass-card p-4">
+								<h3 className="font-display text-xs uppercase tracking-wider text-fortify-muted mb-3">
+									Quick Actions
+								</h3>
+								<div className="space-y-2">
+									<button
+										onClick={handleReset}
+										className="w-full text-left p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
+										Upload New Scan
+									</button>
+									<Link
+										href="/dashboard"
+										className="block w-full p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
+										View All Scans
+									</Link>
+									{savedUpload?.id && (
+										<Link
+											href={`/dashboard/${savedUpload.id}`}
+											className="block w-full p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
+											View Scan Details
+										</Link>
+									)}
+									<button
+										onClick={handleExportJSON}
+										className="w-full text-left p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
+										Download JSON Report
+									</button>
+								</div>
+							</div>
+						)}
 					</div>
 
 					{/* RIGHT: Results */}
@@ -585,12 +709,8 @@ export default function UploadPage() {
 												</p>
 											</div>
 										</div>
-										<span
-											className={`px-3 py-1 rounded-lg text-[10px] font-mono font-semibold border ${reliabilityColor(mlResult.detection_reliability)}`}>
-											{mlResult.detection_reliability}
-										</span>
-									</div>
 								</div>
+							</div>
 
 								<div className="p-5 space-y-4">
 									{/* Explanation */}

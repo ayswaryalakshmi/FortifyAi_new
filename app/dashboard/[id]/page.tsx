@@ -887,9 +887,6 @@ export default function ScanDetailPage() {
 												{mlResult.prediction}
 											</p>
 										</div>
-										<span className="px-3 py-1 rounded-lg text-[10px] font-mono font-semibold border bg-fortify-accent/10 text-fortify-accent border-fortify-accent/20">
-											{mlResult.detection_reliability}
-										</span>
 									</div>
 								</div>
 								<div className="p-5 space-y-4">
