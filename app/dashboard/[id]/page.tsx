@@ -457,6 +457,10 @@ export default function ScanDetailPage() {
 
 	const handleExportJSON = () => {
 		if (!imageData?.result) return;
+		const { score: _score, mlResponse, ...verdictWithoutScore } = imageData.result;
+		const fullModelResponse = mlResponse
+			? (({ confidence: _confidence, ...rest }) => rest)(mlResponse)
+			: null;
 		const report = {
 			reportId: imageId,
 			generatedAt: new Date().toISOString(),
@@ -466,9 +470,9 @@ export default function ScanDetailPage() {
 				mimeType: imageData.mimeType,
 				uploadedAt: imageData.createdAt,
 			},
-			verdict: imageData.result,
+			verdict: verdictWithoutScore,
 			forensicMetrics: forensicMetrics,
-			fullModelResponse: imageData.result.mlResponse ?? null,
+			fullModelResponse,
 		};
 		const blob = new Blob([JSON.stringify(report, null, 2)], {
 			type: "application/json",
@@ -1044,9 +1048,6 @@ export default function ScanDetailPage() {
 						<p>
 							<strong>Prediction:</strong>{" "}
 							{mlResult?.prediction || result.label}
-						</p>
-						<p>
-							<strong>Confidence Score:</strong> {result.score.toFixed(1)}%
 						</p>
 					</div>
 					{(mlResult?.explanation || result.details) && (
