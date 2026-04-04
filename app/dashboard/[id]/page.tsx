@@ -439,32 +439,40 @@ export default function ScanDetailPage() {
 			}
 			const { default: html2canvas } = await import("html2canvas");
 			const { default: jsPDF } = await import("jspdf");
-			const canvas = await html2canvas(el, {
-				scale: 2,
-				useCORS: true,
-				backgroundColor: "#ffffff",
-			});
-			const imgData = canvas.toDataURL("image/jpeg", 0.95);
 			const pdf = new jsPDF({
 				orientation: "portrait",
 				unit: "mm",
 				format: "a4",
 			});
-			const pageWidth = pdf.internal.pageSize.getWidth();
-			const pageHeight = pdf.internal.pageSize.getHeight();
-			const imgWidth = pageWidth;
-			const imgHeight = (canvas.height * imgWidth) / canvas.width;
-			let heightLeft = imgHeight;
-			let position = 0;
+			const pageWidth = pdf.internal.pageSize.getWidth() - 12;
+			const pageHeight = pdf.internal.pageSize.getHeight() - 12;
+			const reportPages = Array.from(
+				el.querySelectorAll<HTMLElement>("[data-pdf-page]"),
+			);
+			if (reportPages.length === 0) {
+				throw new Error("PDF pages missing");
+			}
 
-			pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
-			heightLeft -= pageHeight;
+			for (let index = 0; index < reportPages.length; index++) {
+				const pageEl = reportPages[index];
+				const canvas = await html2canvas(pageEl, {
+					scale: 2,
+					useCORS: true,
+					backgroundColor: "#f4efe6",
+				});
+				const imgData = canvas.toDataURL("image/jpeg", 0.95);
+				const widthRatio = pageWidth / canvas.width;
+				const heightRatio = pageHeight / canvas.height;
+				const scale = Math.min(widthRatio, heightRatio);
+				const imgWidth = canvas.width * scale;
+				const imgHeight = canvas.height * scale;
+				const x = (pdf.internal.pageSize.getWidth() - imgWidth) / 2;
+				const y = 6;
 
-			while (heightLeft > 0) {
-				position = heightLeft - imgHeight;
-				pdf.addPage();
-				pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
-				heightLeft -= pageHeight;
+				if (index > 0) {
+					pdf.addPage();
+				}
+				pdf.addImage(imgData, "JPEG", x, y, imgWidth, imgHeight);
 			}
 
 			pdf.save(`FortifyAI_Report_${imageId.slice(-8)}_${Date.now()}.pdf`);
@@ -679,6 +687,8 @@ export default function ScanDetailPage() {
 			],
 		},
 	];
+	const coreSignalsGroup = reportMetricGroups[0];
+	const forensicModulesGroup = reportMetricGroups[1];
 	const metadataEntries = mlResult?.metadata ? Object.entries(mlResult.metadata) : [];
 
 	return (
@@ -1136,80 +1146,97 @@ export default function ScanDetailPage() {
 			{result && (
 				<div
 					ref={pdfReportRef}
-					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900 p-8">
-					<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
-						<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
-							<div className="grid grid-cols-1 gap-3">
-								<p className="text-[18px] font-semibold uppercase tracking-[0.28em] text-white/85">
-									FortifyAI Scan Report
-								</p>
-								<div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
-									<p className="text-[11px] uppercase tracking-[0.22em] text-white/65">
-										Prediction
+					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900">
+					<div
+						data-pdf-page
+						className="w-[794px] bg-[#f4efe6] p-8">
+						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+							<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
+								<div className="grid grid-cols-1 gap-3">
+									<p className="text-[18px] font-semibold uppercase tracking-[0.28em] text-white/85">
+										FortifyAI Scan Report
 									</p>
-									<p className="mt-2 text-[22px] font-semibold leading-tight">
-										{mlResult?.prediction || result.label}
-									</p>
-								</div>
-							</div>
-						</div>
-
-						<div className="p-8 space-y-7">
-							<div className="grid grid-cols-[1.35fr_0.95fr] gap-6">
-								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fbf8f3] p-4">
-									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
-										Source Image
-									</p>
-									<img
-										src={imageData.url}
-										alt={imageData.filename}
-										crossOrigin="anonymous"
-										className="w-full max-h-[340px] object-contain rounded-[18px] border border-[#ddd2c3] bg-white"
-									/>
-								</div>
-								<div className="rounded-[24px] border border-[#e8dfd3] bg-white p-5">
-									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-										Scan Details
-									</p>
-									<div className="space-y-3">
-										{fileMeta.map((item) => (
-											<div
-												key={item.label}
-												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
-												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
-													{item.label}
-												</p>
-												<p className="mt-1 text-sm leading-relaxed text-slate-800 break-all">
-													{item.value}
-												</p>
-											</div>
-										))}
+									<div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
+										<p className="text-[11px] uppercase tracking-[0.22em] text-white/65">
+											Prediction
+										</p>
+										<p className="mt-2 text-[22px] font-semibold leading-tight">
+											{mlResult?.prediction || result.label}
+										</p>
 									</div>
 								</div>
 							</div>
 
-							{(mlResult?.explanation || result.details) && (
-								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
-									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
-										Explanation
+							<div className="p-8 space-y-7">
+								<div className="grid grid-cols-[1.35fr_0.95fr] gap-6">
+									<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fbf8f3] p-4">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
+											Source Image
+										</p>
+										<img
+											src={imageData.url}
+											alt={imageData.filename}
+											crossOrigin="anonymous"
+											className="w-full max-h-[340px] object-contain rounded-[18px] border border-[#ddd2c3] bg-white"
+										/>
+									</div>
+									<div className="rounded-[24px] border border-[#e8dfd3] bg-white p-5">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											Scan Details
+										</p>
+										<div className="space-y-3">
+											{fileMeta.map((item) => (
+												<div
+													key={item.label}
+													className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
+													<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+														{item.label}
+													</p>
+													<p className="mt-1 text-sm leading-relaxed text-slate-800 break-all">
+														{item.value}
+													</p>
+												</div>
+											))}
+										</div>
+									</div>
+								</div>
+
+								{(mlResult?.explanation || result.details) && (
+									<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
+											Explanation
+										</p>
+										<p className="text-[14px] leading-7 text-slate-700 whitespace-pre-wrap">
+											{mlResult?.explanation || result.details}
+										</p>
+									</div>
+								)}
+							</div>
+						</div>
+					</div>
+
+					<div
+						data-pdf-page
+						className="w-[794px] bg-[#f4efe6] p-8">
+						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+							<div className="p-8 space-y-7">
+								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+									<p className="text-[22px] font-semibold tracking-[0.08em]">
+										Core Signals
 									</p>
-									<p className="text-[14px] leading-7 text-slate-700 whitespace-pre-wrap">
-										{mlResult?.explanation || result.details}
+									<p className="mt-2 text-[12px] text-white/75">
+										Primary verdict indicators captured for this scan.
 									</p>
 								</div>
-							)}
-
-							{reportMetricGroups.map((group) => (
 								<div
-									key={group.title}
 									className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
 									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-										{group.title}
+										{coreSignalsGroup.title}
 									</p>
 									<div className="grid grid-cols-2 gap-4">
-										{group.items.map((item) => (
+										{coreSignalsGroup.items.map((item) => (
 											<div
-												key={`${group.title}-${item.label}`}
+												key={`${coreSignalsGroup.title}-${item.label}`}
 												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-4">
 												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
 													{item.label}
@@ -1224,72 +1251,129 @@ export default function ScanDetailPage() {
 										))}
 									</div>
 								</div>
-							))}
-
-							{metadataEntries.length > 0 && (
-								<div className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
-									<div className="flex items-center justify-between gap-4 mb-4">
-										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
-											Image Metadata
-										</p>
-										<span className="rounded-full border border-[#d9cebc] bg-[#fbf5ea] px-3 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-600">
-											{richMetadata ? "Rich metadata" : "Minimal metadata"}
-										</span>
-									</div>
-									<div className="grid grid-cols-2 gap-3">
-										{metadataEntries.map(([key, value]) => (
-											<div
-												key={key}
-												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
-												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
-													{humanizeKey(key)}
-												</p>
-												<p className="mt-1 text-sm leading-relaxed text-slate-700 break-all">
-													{String(value)}
-												</p>
-											</div>
-										))}
-									</div>
-								</div>
-							)}
-
-							{bottomArtifacts.length > 0 && (
-								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
-									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-										Generated Artifacts
-									</p>
-									<div className="grid grid-cols-2 gap-4">
-										{bottomArtifacts.map((artifact) => (
-											<div
-												key={artifact.title}
-												className="rounded-[22px] border border-[#e8dfd3] bg-white p-4">
-												<div className="flex items-center justify-between gap-3 mb-3">
-													<p className="text-sm font-semibold text-slate-900">
-														{artifact.title}
-													</p>
-													<span className="rounded-full border border-[#d7ccb9] bg-[#f6efe4] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-600">
-														{artifact.badge}
-													</span>
-												</div>
-												<div className="overflow-hidden rounded-[18px] border border-[#ebe2d7] bg-[#fbf8f3]">
-													<img
-														src={artifact.src}
-														alt={artifact.title}
-														crossOrigin="anonymous"
-														className="w-full h-[220px] object-cover"
-													/>
-												</div>
-												<p className="mt-3 text-[12px] leading-5 text-slate-500">
-													{artifact.description}
-												</p>
-											</div>
-										))}
-									</div>
-								</div>
-							)}
+							</div>
 						</div>
 					</div>
-				</div>
+
+					<div
+						data-pdf-page
+						className="w-[794px] bg-[#f4efe6] p-8">
+						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+							<div className="p-8 space-y-7">
+								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+									<p className="text-[22px] font-semibold tracking-[0.08em]">
+										Forensic Signals
+									</p>
+									<p className="mt-2 text-[12px] text-white/75">
+										Expanded forensic module readings and metadata context.
+									</p>
+								</div>
+								<div
+									className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Forensic Signals
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										{forensicModulesGroup.items.map((item) => (
+											<div
+												key={`${forensicModulesGroup.title}-${item.label}`}
+												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-4">
+												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+													{item.label}
+												</p>
+												<p className="mt-2 text-xl font-semibold text-slate-900 break-all">
+													{item.value}
+												</p>
+												<p className="mt-2 text-[12px] leading-5 text-slate-500">
+													{item.interpretation || " "}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
+
+								{metadataEntries.length > 0 && (
+									<div
+										className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+										<div className="flex items-center justify-between gap-4 mb-4">
+											<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
+												Image Metadata
+											</p>
+											<span className="rounded-full border border-[#d9cebc] bg-[#fbf5ea] px-3 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-600">
+												{richMetadata ? "Rich metadata" : "Minimal metadata"}
+											</span>
+										</div>
+										<div className="grid grid-cols-2 gap-3">
+											{metadataEntries.map(([key, value]) => (
+												<div
+													key={key}
+													className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
+													<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+														{humanizeKey(key)}
+													</p>
+													<p className="mt-1 text-sm leading-relaxed text-slate-700 break-all">
+														{String(value)}
+													</p>
+												</div>
+											))}
+										</div>
+									</div>
+								)}
+							</div>
+						</div>
+					</div>
+
+					{bottomArtifacts.length > 0 && (
+						<div
+							data-pdf-page
+							className="w-[794px] bg-[#f4efe6] p-8">
+							<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+								<div className="p-8 space-y-7">
+									<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+										<p className="text-[22px] font-semibold tracking-[0.08em]">
+											Generated Artifacts
+										</p>
+										<p className="mt-2 text-[12px] text-white/75">
+											Model-generated visual evidence panels for the scan.
+										</p>
+									</div>
+									<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											Generated Artifacts
+										</p>
+										<div className="grid grid-cols-2 gap-4">
+											{bottomArtifacts.map((artifact) => (
+												<div
+													key={artifact.title}
+													className="rounded-[22px] border border-[#e8dfd3] bg-white p-4">
+													<div className="flex items-center justify-between gap-3 mb-3">
+														<p className="text-sm font-semibold text-slate-900">
+															{artifact.title}
+														</p>
+														<span className="rounded-full border border-[#d7ccb9] bg-[#f6efe4] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-600">
+															{artifact.badge}
+														</span>
+													</div>
+													<div className="overflow-hidden rounded-[18px] border border-[#ebe2d7] bg-[#fbf8f3]">
+														<img
+															src={artifact.src}
+															alt={artifact.title}
+															crossOrigin="anonymous"
+															className="w-full h-[220px] object-cover"
+														/>
+													</div>
+													<p className="mt-3 text-[12px] leading-5 text-slate-500">
+														{artifact.description}
+													</p>
+												</div>
+											))}
+										</div>
+									</div>
+											</div>
+										</div>
+									</div>
+								)}
+							</div>
 			)}
 		</div>
 	);
