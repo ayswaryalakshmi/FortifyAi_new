@@ -1140,14 +1140,14 @@ export default function ScanDetailPage() {
 					<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 						<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
 							<div className="grid grid-cols-1 gap-3">
-								<p className="text-[11px] uppercase tracking-[0.35em] text-white/70">
+								<p className="text-[18px] font-semibold uppercase tracking-[0.28em] text-white/85">
 									FortifyAI Scan Report
 								</p>
-								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 max-w-[220px]">
-									<p className="text-[10px] uppercase tracking-[0.22em] text-white/65">
+								<div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
+									<p className="text-[11px] uppercase tracking-[0.22em] text-white/65">
 										Prediction
 									</p>
-									<p className="mt-2 text-lg font-semibold">
+									<p className="mt-2 text-[22px] font-semibold leading-tight">
 										{mlResult?.prediction || result.label}
 									</p>
 								</div>
