@@ -690,6 +690,44 @@ export default function ScanDetailPage() {
 	const coreSignalsGroup = reportMetricGroups[0];
 	const forensicModulesGroup = reportMetricGroups[1];
 	const metadataEntries = mlResult?.metadata ? Object.entries(mlResult.metadata) : [];
+	const pdfCoreHighlights = [
+		{
+			title: "Report ID",
+			value: imageData.id.slice(-8).toUpperCase(),
+		},
+		{
+			title: "Scanned On",
+			value: formatDate(imageData.createdAt),
+		},
+		{
+			title: "Artifacts Available",
+			value: bottomArtifacts.length
+				? `${bottomArtifacts.length} visual panels included`
+				: "No artifact panels available",
+		},
+		{
+			title: "Analysis Status",
+			value: result ? "Complete forensic payload attached" : "Pending analysis",
+		},
+	];
+	const pdfForensicGuide = [
+		{
+			title: "Error Level Analysis",
+			description: FORENSIC_INFO.ela,
+		},
+		{
+			title: "Sensor Noise + PRNU",
+			description: `${FORENSIC_INFO.noise} ${FORENSIC_INFO.prnu}`,
+		},
+		{
+			title: "GAN + Landmark Checks",
+			description: `${FORENSIC_INFO.upsampling} ${FORENSIC_INFO.landmark}`,
+		},
+		{
+			title: "Texture + Structural Checks",
+			description: `${FORENSIC_INFO.texture} ${FORENSIC_INFO.compression} ${FORENSIC_INFO.edge}`,
+		},
+	];
 
 	return (
 		<div ref={containerRef} className="min-h-screen bg-fortify-bg relative">
@@ -1251,6 +1289,51 @@ export default function ScanDetailPage() {
 										))}
 									</div>
 								</div>
+
+								<div className="grid grid-cols-2 gap-4">
+									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											Scan Highlights
+										</p>
+										<div className="space-y-3">
+											{pdfCoreHighlights.map((item) => (
+												<div
+													key={item.title}
+													className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+													<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+														{item.title}
+													</p>
+													<p className="mt-1 text-sm leading-relaxed text-slate-700">
+														{item.value}
+													</p>
+												</div>
+											))}
+										</div>
+									</div>
+									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											How To Read
+										</p>
+										<div className="space-y-4">
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Verdict
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													The prediction summarizes the strongest combined signal across the model and forensic modules.
+												</p>
+											</div>
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Signal Cards
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													Use the cards above as the quick reference layer before moving into the deeper forensic breakdown.
+												</p>
+											</div>
+										</div>
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -1294,7 +1377,7 @@ export default function ScanDetailPage() {
 
 								{metadataEntries.length > 0 && (
 									<div
-										className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+										className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
 										<div className="flex items-center justify-between gap-4 mb-4">
 											<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
 												Image Metadata
@@ -1319,6 +1402,26 @@ export default function ScanDetailPage() {
 										</div>
 									</div>
 								)}
+
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Forensic Reading Guide
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										{pdfForensicGuide.map((item) => (
+											<div
+												key={item.title}
+												className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-4">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													{item.title}
+												</p>
+												<p className="mt-2 text-sm leading-6 text-slate-700">
+													{item.description}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>
