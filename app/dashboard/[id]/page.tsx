@@ -215,6 +215,7 @@ export default function ScanDetailPage() {
 	const params = useParams();
 	const containerRef = useRef<HTMLDivElement>(null);
 	const resultRef = useRef<HTMLDivElement>(null);
+	const pdfReportRef = useRef<HTMLDivElement>(null);
 	const imageId = params.id as string;
 
 	const [imageData, setImageData] = useState<ImageDetail | null>(null);
@@ -412,28 +413,45 @@ export default function ScanDetailPage() {
 	const handleExportPDF = async () => {
 		if (!imageData?.result) return;
 		try {
+			const el = pdfReportRef.current;
+			if (!el) {
+				throw new Error("PDF content missing");
+			}
 			const { default: html2canvas } = await import("html2canvas");
 			const { default: jsPDF } = await import("jspdf");
-			const el = document.getElementById("report-body");
-			if (!el) return;
 			const canvas = await html2canvas(el, {
 				scale: 2,
 				useCORS: true,
-				backgroundColor: "#0a0f1a",
+				backgroundColor: "#ffffff",
 			});
-			const imgData = canvas.toDataURL("image/png");
+			const imgData = canvas.toDataURL("image/jpeg", 0.95);
 			const pdf = new jsPDF({
 				orientation: "portrait",
 				unit: "mm",
 				format: "a4",
 			});
-			const pdfW = pdf.internal.pageSize.getWidth();
-			const pdfH = (canvas.height * pdfW) / canvas.width;
-			pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH);
+			const pageWidth = pdf.internal.pageSize.getWidth();
+			const pageHeight = pdf.internal.pageSize.getHeight();
+			const imgWidth = pageWidth;
+			const imgHeight = (canvas.height * imgWidth) / canvas.width;
+			let heightLeft = imgHeight;
+			let position = 0;
+
+			pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+			heightLeft -= pageHeight;
+
+			while (heightLeft > 0) {
+				position = heightLeft - imgHeight;
+				pdf.addPage();
+				pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+				heightLeft -= pageHeight;
+			}
+
 			pdf.save(`FortifyAI_Report_${imageId.slice(-8)}_${Date.now()}.pdf`);
 			toast.success("PDF exported!");
-		} catch {
-			toast.error("PDF export failed");
+		} catch (err) {
+			console.error("PDF export failed", err);
+			toast.error("PDF export failed. Please try again.");
 		}
 	};
 
@@ -663,12 +681,12 @@ export default function ScanDetailPage() {
 									<>
 										<button
 											onClick={handleExportPDF}
-											className="w-full text-left p-3 rounded-lg border border-fortify-accent/20 hover:border-fortify-accent/50 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-accent">
+											className="w-full text-left p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
 											Download PDF Report
 										</button>
 										<button
 											onClick={handleExportJSON}
-											className="w-full text-left p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200">
+											className="w-full text-left p-3 rounded-lg border border-fortify-border hover:border-fortify-accent/30 hover:bg-fortify-accent/5 transition-all duration-200 text-fortify-text">
 											Download JSON Report
 										</button>
 									</>
@@ -1000,6 +1018,47 @@ export default function ScanDetailPage() {
 					</div>
 				)}
 			</main>
+
+			{result && (
+				<div
+					ref={pdfReportRef}
+					className="fixed -left-[9999px] top-0 w-[794px] bg-white text-black p-8">
+					<h1 className="text-2xl font-bold mb-2">FortifyAI Scan Report</h1>
+					<p className="text-sm mb-5">
+						Generated: {formatDate(new Date().toISOString())}
+					</p>
+					<img
+						src={imageData.url}
+						alt={imageData.filename}
+						crossOrigin="anonymous"
+						className="w-full max-h-[420px] object-contain border border-gray-300 rounded-md mb-6"
+					/>
+					<h2 className="text-lg font-semibold mb-3">Scan Details</h2>
+					<div className="space-y-1.5 text-sm">
+						<p>
+							<strong>Filename:</strong> {imageData.filename}
+						</p>
+						<p>
+							<strong>Scanned:</strong> {formatDate(imageData.createdAt)}
+						</p>
+						<p>
+							<strong>Prediction:</strong>{" "}
+							{mlResult?.prediction || result.label}
+						</p>
+						<p>
+							<strong>Confidence Score:</strong> {result.score.toFixed(1)}%
+						</p>
+					</div>
+					{(mlResult?.explanation || result.details) && (
+						<>
+							<h2 className="text-lg font-semibold mt-6 mb-2">Explanation</h2>
+							<p className="text-sm leading-relaxed whitespace-pre-wrap">
+								{mlResult?.explanation || result.details}
+							</p>
+						</>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }
