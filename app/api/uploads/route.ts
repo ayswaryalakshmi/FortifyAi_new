@@ -5,9 +5,20 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { withUploadsCache } from "@/lib/uploadsCache";
+import { AUTHENTIC_LABEL_QUERY_VALUES } from "@/lib/mlResponse";
 
 type FilterStatus = "all" | "authentic" | "flagged" | "pending";
 type SortOption = "newest" | "oldest" | "score-high" | "score-low";
+
+const authenticResultWhere: Prisma.AnalysisResultWhereInput = {
+	OR: AUTHENTIC_LABEL_QUERY_VALUES.map((label) => ({
+		label: {
+			equals: label,
+			mode: "insensitive",
+		},
+	})),
+};
 
 export async function GET(req: Request) {
 	try {
@@ -28,9 +39,9 @@ export async function GET(req: Request) {
 
 		const where: Prisma.UploadedImageWhereInput = { userId: session.userId };
 		if (status === "authentic") {
-			where.result = { is: { label: "Authentic" } };
+			where.result = { is: authenticResultWhere };
 		} else if (status === "flagged") {
-			where.result = { is: { label: { not: "Authentic" } } };
+			where.result = { is: { NOT: authenticResultWhere } };
 		} else if (status === "pending") {
 			where.result = { is: null };
 		}
@@ -46,52 +57,62 @@ export async function GET(req: Request) {
 
 		const skip = (page - 1) * pageSize;
 
-		const [total, rawImages, totalAll, authentic, flagged, pending] = await Promise.all([
-			prisma.uploadedImage.count({ where }),
-			prisma.uploadedImage.findMany({
-				where,
-				include: { result: true },
-				orderBy,
-				skip,
-				take: pageSize,
-			}),
-			prisma.uploadedImage.count({ where: { userId: session.userId } }),
-			prisma.uploadedImage.count({
-				where: { userId: session.userId, result: { is: { label: "Authentic" } } },
-			}),
-			prisma.uploadedImage.count({
-				where: { userId: session.userId, result: { is: { label: { not: "Authentic" } } } },
-			}),
-			prisma.uploadedImage.count({
-				where: { userId: session.userId, result: { is: null } },
-			}),
-		]);
+		const cacheKey = new URLSearchParams({
+			page: String(page),
+			pageSize: String(pageSize),
+			search,
+			status,
+			sort,
+		}).toString();
 
-		const images =
-			sort === "score-high"
-				? rawImages.sort((a, b) => (b.result?.score ?? -1) - (a.result?.score ?? -1))
-				: sort === "score-low"
-					? rawImages.sort((a, b) => (a.result?.score ?? 999) - (b.result?.score ?? 999))
-					: rawImages;
+		const payload = await withUploadsCache({
+			userId: session.userId,
+			kind: "list",
+			key: cacheKey,
+			ttlSeconds: 15,
+			loader: async () => {
+				const [total, rawImages] = await Promise.all([
+					prisma.uploadedImage.count({ where }),
+					prisma.uploadedImage.findMany({
+						where,
+						include: { result: true },
+						orderBy,
+						skip,
+						take: pageSize,
+					}),
+				]);
 
-		const totalPages = Math.max(1, Math.ceil(total / pageSize));
+				const images =
+					sort === "score-high"
+						? rawImages.sort(
+								(a, b) => (b.result?.score ?? -1) - (a.result?.score ?? -1),
+							)
+						: sort === "score-low"
+							? rawImages.sort(
+									(a, b) =>
+										(a.result?.score ?? 999) - (b.result?.score ?? 999),
+								)
+							: rawImages;
+
+				const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+				return {
+					images,
+					pagination: {
+						page,
+						pageSize,
+						total,
+						totalPages,
+						hasPreviousPage: page > 1,
+						hasNextPage: page < totalPages,
+					},
+				};
+			},
+		});
 
 		return NextResponse.json({
-			images,
-			pagination: {
-				page,
-				pageSize,
-				total,
-				totalPages,
-				hasPreviousPage: page > 1,
-				hasNextPage: page < totalPages,
-			},
-			stats: {
-				total: totalAll,
-				authentic,
-				flagged,
-				pending,
-			},
+			user: session,
+			...payload,
 		});
 	} catch (error) {
 		console.error("[UPLOADS_LIST_ERROR]", error);

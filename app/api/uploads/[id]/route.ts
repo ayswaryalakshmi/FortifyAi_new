@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { unlink } from "fs/promises";
 import path from "path";
+import { invalidateUploadsCache } from "@/lib/uploadsCache";
 
 // ─── GET: Fetch single image with result ─────────────
 export async function GET(
@@ -84,6 +85,7 @@ export async function DELETE(
 		} catch {
 			// File may not exist on disk, that's okay
 		}
+		await invalidateUploadsCache(session.userId);
 
 		return NextResponse.json({ message: "Scan deleted successfully" });
 	} catch (error) {

@@ -9,6 +9,7 @@ import { analyzeImageClient, type ForensicMetrics } from "@/lib/imageAnalysis";
 import {
 	type MLResponse,
 	hasRichMetadata,
+	isAuthenticPrediction,
 	normalizeImageSource,
 	toStoredScore,
 } from "@/lib/mlResponse";
@@ -527,9 +528,9 @@ export default function ScanDetailPage() {
 	const result = imageData.result;
 	const mlResult = result?.mlResponse ?? null;
 	const richMetadata = hasRichMetadata(mlResult?.metadata);
-	const isAuthentic =
-		(mlResult?.prediction ?? result?.label ?? "").toUpperCase() ===
-		"AUTHENTIC";
+	const isAuthentic = isAuthenticPrediction(
+		mlResult?.prediction ?? result?.label,
+	);
 	const fileMeta = [
 		{ label: "Filename", value: imageData.filename },
 		{ label: "File Size", value: formatSize(imageData.size || 0) },
