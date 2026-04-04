@@ -1145,7 +1145,7 @@ export default function ScanDetailPage() {
 										FortifyAI Forensic Report
 									</p>
 									<h1 className="text-[30px] font-semibold leading-tight">
-										Scan intelligence snapshot for {imageData.filename}
+										{imageData.filename}
 									</h1>
 								</div>
 								<div className="min-w-[180px] rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
@@ -1157,29 +1157,13 @@ export default function ScanDetailPage() {
 									</p>
 								</div>
 							</div>
-							<div className="mt-6 grid grid-cols-3 gap-3">
-								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3">
+							<div className="mt-6 grid grid-cols-1 gap-3">
+								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 max-w-[220px]">
 									<p className="text-[10px] uppercase tracking-[0.22em] text-white/65">
 										Prediction
 									</p>
 									<p className="mt-2 text-lg font-semibold">
 										{mlResult?.prediction || result.label}
-									</p>
-								</div>
-								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3">
-									<p className="text-[10px] uppercase tracking-[0.22em] text-white/65">
-										Reliability
-									</p>
-									<p className="mt-2 text-lg font-semibold">
-										{mlResult?.detection_reliability || "Not available"}
-									</p>
-								</div>
-								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3">
-									<p className="text-[10px] uppercase tracking-[0.22em] text-white/65">
-										Artifacts
-									</p>
-									<p className="mt-2 text-lg font-semibold">
-										{bottomArtifacts.length}
 									</p>
 								</div>
 							</div>
