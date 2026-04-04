@@ -1256,7 +1256,7 @@ export default function ScanDetailPage() {
 
 					<div
 						data-pdf-page
-						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
 								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
@@ -1288,6 +1288,65 @@ export default function ScanDetailPage() {
 												</p>
 											</div>
 										))}
+									</div>
+								</div>
+
+								<div className="grid grid-cols-2 gap-4">
+									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											Scan Highlights
+										</p>
+										<div className="space-y-3">
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Report ID
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													{imageData.id.slice(-8).toUpperCase()}
+												</p>
+											</div>
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Scanned On
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													{formatDate(imageData.createdAt)}
+												</p>
+											</div>
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Artifacts Available
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													{bottomArtifacts.length
+														? `${bottomArtifacts.length} visual panels included`
+														: "No artifact panels available"}
+												</p>
+											</div>
+										</div>
+									</div>
+									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+											How To Read
+										</p>
+										<div className="space-y-4">
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Verdict
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													The prediction summarizes the strongest combined signal across the model and the supporting forensic checks.
+												</p>
+											</div>
+											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													Signal Cards
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700">
+													Use these cards as the quick summary layer before moving into the deeper forensic breakdown on the next page.
+												</p>
+											</div>
+										</div>
 									</div>
 								</div>
 							</div>
@@ -1329,6 +1388,23 @@ export default function ScanDetailPage() {
 											</div>
 										))}
 									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div
+						data-pdf-page
+						className="w-[794px] bg-[#f4efe6] p-8">
+						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+							<div className="p-8 space-y-7">
+								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+									<p className="text-[22px] font-semibold tracking-[0.08em]">
+										Forensic Context
+									</p>
+									<p className="mt-2 text-[12px] text-white/75">
+										Metadata, guidance, and interpretation notes for the forensic findings.
+									</p>
 								</div>
 
 								{metadataEntries.length > 0 && (
@@ -1376,6 +1452,30 @@ export default function ScanDetailPage() {
 												</p>
 											</div>
 										))}
+									</div>
+								</div>
+
+								<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Interpretation Notes
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-4">
+											<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+												Metadata Context
+											</p>
+											<p className="mt-2 text-sm leading-6 text-slate-700">
+												Metadata presence helps confirm capture history, but it should be interpreted alongside the forensic signals rather than on its own.
+											</p>
+										</div>
+										<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-4">
+											<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+												Combined Reading
+											</p>
+											<p className="mt-2 text-sm leading-6 text-slate-700">
+												No single module determines the result by itself. The final verdict comes from how the model output and forensic modules agree together.
+											</p>
+										</div>
 									</div>
 								</div>
 							</div>
