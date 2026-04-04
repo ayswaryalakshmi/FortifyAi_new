@@ -468,7 +468,7 @@ export default function ScanDetailPage() {
 				const imgWidth = canvas.width * scale;
 				const imgHeight = canvas.height * scale;
 				const x = (pdf.internal.pageSize.getWidth() - imgWidth) / 2;
-				const y = 6;
+				const y = (pdf.internal.pageSize.getHeight() - imgHeight) / 2;
 
 				if (index > 0) {
 					pdf.addPage();
@@ -691,6 +691,44 @@ export default function ScanDetailPage() {
 	const coreSignalsGroup = reportMetricGroups[0];
 	const forensicModulesGroup = reportMetricGroups[1];
 	const metadataEntries = mlResult?.metadata ? Object.entries(mlResult.metadata) : [];
+	const pdfCoreHighlights = [
+		{
+			title: "Report ID",
+			value: imageData.id.slice(-8).toUpperCase(),
+		},
+		{
+			title: "Scanned On",
+			value: formatDate(imageData.createdAt),
+		},
+		{
+			title: "Artifacts Available",
+			value: bottomArtifacts.length
+				? `${bottomArtifacts.length} visual panels included`
+				: "No artifact panels available",
+		},
+		{
+			title: "Analysis Status",
+			value: result ? "Complete forensic payload attached" : "Pending analysis",
+		},
+	];
+	const pdfForensicGuide = [
+		{
+			title: "Error Level Analysis",
+			description: FORENSIC_INFO.ela,
+		},
+		{
+			title: "Sensor Noise + PRNU",
+			description: `${FORENSIC_INFO.noise} ${FORENSIC_INFO.prnu}`,
+		},
+		{
+			title: "GAN + Landmark Checks",
+			description: `${FORENSIC_INFO.upsampling} ${FORENSIC_INFO.landmark}`,
+		},
+		{
+			title: "Texture + Structural Checks",
+			description: `${FORENSIC_INFO.texture} ${FORENSIC_INFO.compression} ${FORENSIC_INFO.edge}`,
+		},
+	];
 
 	return (
 		<div ref={containerRef} className="min-h-screen bg-fortify-bg relative">
@@ -1150,7 +1188,7 @@ export default function ScanDetailPage() {
 					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900">
 					<div
 						data-pdf-page
-						className="w-[794px] bg-[#f4efe6] p-8">
+						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
 								<div className="grid grid-cols-1 gap-3">
@@ -1218,7 +1256,7 @@ export default function ScanDetailPage() {
 
 					<div
 						data-pdf-page
-						className="w-[794px] bg-[#f4efe6] p-8">
+						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
 								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
@@ -1295,7 +1333,7 @@ export default function ScanDetailPage() {
 
 								{metadataEntries.length > 0 && (
 									<div
-										className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+										className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
 										<div className="flex items-center justify-between gap-4 mb-4">
 											<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
 												Image Metadata
@@ -1320,6 +1358,26 @@ export default function ScanDetailPage() {
 										</div>
 									</div>
 								)}
+
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Forensic Reading Guide
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										{pdfForensicGuide.map((item) => (
+											<div
+												key={item.title}
+												className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-4">
+												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
+													{item.title}
+												</p>
+												<p className="mt-2 text-sm leading-6 text-slate-700">
+													{item.description}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -1327,7 +1385,7 @@ export default function ScanDetailPage() {
 					{bottomArtifacts.length > 0 && (
 						<div
 							data-pdf-page
-							className="w-[794px] bg-[#f4efe6] p-8">
+							className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
 							<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 								<div className="p-8 space-y-7">
 									<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
