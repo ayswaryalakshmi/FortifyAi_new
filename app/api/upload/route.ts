@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import { invalidateUploadsCache } from "@/lib/uploadsCache";
 
 export async function POST(req: Request) {
 	try {
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
 				userId: session.userId,
 			},
 		});
+		await invalidateUploadsCache(session.userId);
 
 		return NextResponse.json({
 			message: "Image uploaded successfully",

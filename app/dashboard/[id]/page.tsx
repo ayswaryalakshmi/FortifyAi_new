@@ -9,6 +9,7 @@ import { analyzeImageClient, type ForensicMetrics } from "@/lib/imageAnalysis";
 import {
 	type MLResponse,
 	hasRichMetadata,
+	isAuthenticPrediction,
 	normalizeImageSource,
 	toStoredScore,
 } from "@/lib/mlResponse";
@@ -535,9 +536,9 @@ export default function ScanDetailPage() {
 	const result = imageData.result;
 	const mlResult = result?.mlResponse ?? null;
 	const richMetadata = hasRichMetadata(mlResult?.metadata);
-	const isAuthentic =
-		(mlResult?.prediction ?? result?.label ?? "").toUpperCase() ===
-		"AUTHENTIC";
+	const isAuthentic = isAuthenticPrediction(
+		mlResult?.prediction ?? result?.label,
+	);
 	const fileMeta = [
 		{ label: "Filename", value: imageData.filename },
 		{ label: "File Size", value: formatSize(imageData.size || 0) },
@@ -1289,58 +1290,13 @@ export default function ScanDetailPage() {
 										))}
 									</div>
 								</div>
-
-								<div className="grid grid-cols-2 gap-4">
-									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
-										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-											Scan Highlights
-										</p>
-										<div className="space-y-3">
-											{pdfCoreHighlights.map((item) => (
-												<div
-													key={item.title}
-													className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
-													<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
-														{item.title}
-													</p>
-													<p className="mt-1 text-sm leading-relaxed text-slate-700">
-														{item.value}
-													</p>
-												</div>
-											))}
-										</div>
-									</div>
-									<div className="rounded-[24px] border border-[#e2d6c7] bg-[#faf5ed] p-6">
-										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-											How To Read
-										</p>
-										<div className="space-y-4">
-											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
-												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
-													Verdict
-												</p>
-												<p className="mt-1 text-sm leading-relaxed text-slate-700">
-													The prediction summarizes the strongest combined signal across the model and forensic modules.
-												</p>
-											</div>
-											<div className="rounded-2xl border border-[#eadfce] bg-[#fffaf3] px-4 py-3">
-												<p className="text-[10px] uppercase tracking-[0.2em] text-slate-400">
-													Signal Cards
-												</p>
-												<p className="mt-1 text-sm leading-relaxed text-slate-700">
-													Use the cards above as the quick reference layer before moving into the deeper forensic breakdown.
-												</p>
-											</div>
-										</div>
-									</div>
-								</div>
 							</div>
 						</div>
 					</div>
 
 					<div
 						data-pdf-page
-						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
 								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">

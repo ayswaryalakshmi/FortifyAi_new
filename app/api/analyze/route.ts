@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { invalidateUploadsCache } from "@/lib/uploadsCache";
 
 export async function POST(req: Request) {
   try {
@@ -77,6 +78,7 @@ export async function POST(req: Request) {
       update: updateData,
       create: createData,
     });
+    await invalidateUploadsCache(session.userId);
 
     return NextResponse.json({ message: "Analysis saved", result });
   } catch (error) {
