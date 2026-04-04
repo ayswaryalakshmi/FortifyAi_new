@@ -1139,25 +1139,7 @@ export default function ScanDetailPage() {
 					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900 p-8">
 					<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 						<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
-							<div className="flex items-start justify-between gap-6">
-								<div>
-									<p className="text-[11px] uppercase tracking-[0.35em] text-white/70 mb-3">
-										FortifyAI Forensic Report
-									</p>
-									<h1 className="text-[30px] font-semibold leading-tight">
-										{imageData.filename}
-									</h1>
-								</div>
-								<div className="min-w-[180px] rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-									<p className="text-[10px] uppercase tracking-[0.25em] text-white/65">
-										Generated
-									</p>
-									<p className="mt-2 text-sm leading-relaxed">
-										{formatDate(new Date().toISOString())}
-									</p>
-								</div>
-							</div>
-							<div className="mt-6 grid grid-cols-1 gap-3">
+							<div className="grid grid-cols-1 gap-3">
 								<div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 max-w-[220px]">
 									<p className="text-[10px] uppercase tracking-[0.22em] text-white/65">
 										Prediction
