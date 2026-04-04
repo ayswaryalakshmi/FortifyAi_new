@@ -210,6 +210,26 @@ function ProgressRow({
 	);
 }
 
+function formatMetricValue(value?: number | null, digits = 1) {
+	if (typeof value !== "number" || Number.isNaN(value)) return "--";
+	return value.toFixed(digits);
+}
+
+function humanizeKey(key: string) {
+	return key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+interface ReportMetricItem {
+	label: string;
+	value: string;
+	interpretation?: string;
+}
+
+interface ReportMetricGroup {
+	title: string;
+	items: ReportMetricItem[];
+}
+
 export default function ScanDetailPage() {
 	const router = useRouter();
 	const params = useParams();
@@ -465,13 +485,16 @@ export default function ScanDetailPage() {
 			reportId: imageId,
 			generatedAt: new Date().toISOString(),
 			image: {
+				id: imageData.id,
+				url: imageData.url,
 				filename: imageData.filename,
 				size: imageData.size,
 				mimeType: imageData.mimeType,
 				uploadedAt: imageData.createdAt,
 			},
 			verdict: verdictWithoutScore,
-			forensicMetrics: forensicMetrics,
+			forensicMetrics: reportMetricGroups,
+			artifacts: bottomArtifacts,
 			fullModelResponse,
 		};
 		const blob = new Blob([JSON.stringify(report, null, 2)], {
@@ -570,6 +593,93 @@ export default function ScanDetailPage() {
 					},
 				]
 			: [];
+	const reportMetricGroups: ReportMetricGroup[] = [
+		{
+			title: "Core Signals",
+			items: [
+				{
+					label: "Prediction",
+					value: mlResult?.prediction || result?.label || "Unknown",
+				},
+				{
+					label: "Detection Reliability",
+					value: mlResult?.detection_reliability || "Not available",
+				},
+				{
+					label: "Face Detected",
+					value: mlResult ? (mlResult.face_detected ? "Yes" : "No") : "Unknown",
+				},
+				{
+					label: "SHA-256",
+					value: mlResult?.sha256_hash || "Not available",
+				},
+			],
+		},
+		{
+			title: "Forensic Modules",
+			items: [
+				{
+					label: "Error Level Analysis",
+					value: formatMetricValue(mlResult?.ela_score),
+					interpretation: mlResult?.ela_interpretation || "Not available",
+				},
+				{
+					label: "Sensor Noise",
+					value: formatMetricValue(mlResult?.sensor_noise?.noise_score, 2),
+					interpretation:
+						mlResult?.sensor_noise?.noise_interpretation || "Not available",
+				},
+				{
+					label: "PRNU Pattern",
+					value: formatMetricValue(mlResult?.sensor_noise?.prnu_score, 4),
+					interpretation:
+						mlResult?.sensor_noise?.prnu_interpretation || "Not available",
+				},
+				{
+					label: "GAN Upsampling",
+					value: formatMetricValue(
+						mlResult?.upsampling_analysis?.upsampling_score,
+					),
+					interpretation:
+						mlResult?.upsampling_analysis?.upsampling_interpretation ||
+						"Not available",
+				},
+				{
+					label: "Facial Landmarks",
+					value: formatMetricValue(
+						mlResult?.landmark_analysis?.landmark_score,
+					),
+					interpretation:
+						mlResult?.landmark_analysis?.landmark_interpretation ||
+						"Not available",
+				},
+				{
+					label: "Texture Analysis",
+					value: formatMetricValue(mlResult?.texture_analysis?.texture_score),
+					interpretation:
+						mlResult?.texture_analysis?.texture_interpretation ||
+						"Not available",
+				},
+				{
+					label: "Compression",
+					value: formatMetricValue(forensicMetrics?.compressionScore),
+					interpretation:
+						typeof forensicMetrics?.compressionScore === "number"
+							? `${forensicMetrics.compressionScore}%`
+							: "Not available",
+				},
+				{
+					label: "Edge Consistency",
+					value: formatMetricValue(forensicMetrics?.edgeScore),
+					interpretation:
+						typeof forensicMetrics?.edgeScore === "number"
+							? `${forensicMetrics.edgeScore}%`
+							: "Not available",
+				},
+			],
+		},
+	];
+	const metadataEntries = mlResult?.metadata ? Object.entries(mlResult.metadata) : [];
 
 	return (
 		<div ref={containerRef} className="min-h-screen bg-fortify-bg relative">
@@ -1026,38 +1136,159 @@ export default function ScanDetailPage() {
 			{result && (
 				<div
 					ref={pdfReportRef}
-					className="fixed -left-[9999px] top-0 w-[794px] bg-white text-black p-8">
-					<h1 className="text-2xl font-bold mb-2">FortifyAI Scan Report</h1>
-					<p className="text-sm mb-5">
-						Generated: {formatDate(new Date().toISOString())}
-					</p>
-					<img
-						src={imageData.url}
-						alt={imageData.filename}
-						crossOrigin="anonymous"
-						className="w-full max-h-[420px] object-contain border border-gray-300 rounded-md mb-6"
-					/>
-					<h2 className="text-lg font-semibold mb-3">Scan Details</h2>
-					<div className="space-y-1.5 text-sm">
-						<p>
-							<strong>Filename:</strong> {imageData.filename}
-						</p>
-						<p>
-							<strong>Scanned:</strong> {formatDate(imageData.createdAt)}
-						</p>
-						<p>
-							<strong>Prediction:</strong>{" "}
-							{mlResult?.prediction || result.label}
-						</p>
+					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900 p-8">
+					<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
+						<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
+							<div className="grid grid-cols-1 gap-3">
+								<p className="text-[18px] font-semibold uppercase tracking-[0.28em] text-white/85">
+									FortifyAI Scan Report
+								</p>
+								<div className="w-full max-w-[320px] rounded-2xl border border-white/15 bg-white/10 px-5 py-4">
+									<p className="text-[11px] uppercase tracking-[0.22em] text-white/65">
+										Prediction
+									</p>
+									<p className="mt-2 text-[22px] font-semibold leading-tight">
+										{mlResult?.prediction || result.label}
+									</p>
+								</div>
+							</div>
+						</div>
+
+						<div className="p-8 space-y-7">
+							<div className="grid grid-cols-[1.35fr_0.95fr] gap-6">
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fbf8f3] p-4">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
+										Source Image
+									</p>
+									<img
+										src={imageData.url}
+										alt={imageData.filename}
+										crossOrigin="anonymous"
+										className="w-full max-h-[340px] object-contain rounded-[18px] border border-[#ddd2c3] bg-white"
+									/>
+								</div>
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-white p-5">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Scan Details
+									</p>
+									<div className="space-y-3">
+										{fileMeta.map((item) => (
+											<div
+												key={item.label}
+												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+													{item.label}
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-800 break-all">
+													{item.value}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
+							</div>
+
+							{(mlResult?.explanation || result.details) && (
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-3">
+										Explanation
+									</p>
+									<p className="text-[14px] leading-7 text-slate-700 whitespace-pre-wrap">
+										{mlResult?.explanation || result.details}
+									</p>
+								</div>
+							)}
+
+							{reportMetricGroups.map((group) => (
+								<div
+									key={group.title}
+									className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										{group.title}
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										{group.items.map((item) => (
+											<div
+												key={`${group.title}-${item.label}`}
+												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-4">
+												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+													{item.label}
+												</p>
+												<p className="mt-2 text-xl font-semibold text-slate-900 break-all">
+													{item.value}
+												</p>
+												<p className="mt-2 text-[12px] leading-5 text-slate-500">
+													{item.interpretation || " "}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
+							))}
+
+							{metadataEntries.length > 0 && (
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
+									<div className="flex items-center justify-between gap-4 mb-4">
+										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500">
+											Image Metadata
+										</p>
+										<span className="rounded-full border border-[#d9cebc] bg-[#fbf5ea] px-3 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-600">
+											{richMetadata ? "Rich metadata" : "Minimal metadata"}
+										</span>
+									</div>
+									<div className="grid grid-cols-2 gap-3">
+										{metadataEntries.map(([key, value]) => (
+											<div
+												key={key}
+												className="rounded-2xl border border-[#efe7dc] bg-[#fcfaf7] px-4 py-3">
+												<p className="text-[10px] uppercase tracking-[0.22em] text-slate-400">
+													{humanizeKey(key)}
+												</p>
+												<p className="mt-1 text-sm leading-relaxed text-slate-700 break-all">
+													{String(value)}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
+							)}
+
+							{bottomArtifacts.length > 0 && (
+								<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
+									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
+										Generated Artifacts
+									</p>
+									<div className="grid grid-cols-2 gap-4">
+										{bottomArtifacts.map((artifact) => (
+											<div
+												key={artifact.title}
+												className="rounded-[22px] border border-[#e8dfd3] bg-white p-4">
+												<div className="flex items-center justify-between gap-3 mb-3">
+													<p className="text-sm font-semibold text-slate-900">
+														{artifact.title}
+													</p>
+													<span className="rounded-full border border-[#d7ccb9] bg-[#f6efe4] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate-600">
+														{artifact.badge}
+													</span>
+												</div>
+												<div className="overflow-hidden rounded-[18px] border border-[#ebe2d7] bg-[#fbf8f3]">
+													<img
+														src={artifact.src}
+														alt={artifact.title}
+														crossOrigin="anonymous"
+														className="w-full h-[220px] object-cover"
+													/>
+												</div>
+												<p className="mt-3 text-[12px] leading-5 text-slate-500">
+													{artifact.description}
+												</p>
+											</div>
+										))}
+									</div>
+								</div>
+							)}
+						</div>
 					</div>
-					{(mlResult?.explanation || result.details) && (
-						<>
-							<h2 className="text-lg font-semibold mt-6 mb-2">Explanation</h2>
-							<p className="text-sm leading-relaxed whitespace-pre-wrap">
-								{mlResult?.explanation || result.details}
-							</p>
-						</>
-					)}
 				</div>
 			)}
 		</div>
