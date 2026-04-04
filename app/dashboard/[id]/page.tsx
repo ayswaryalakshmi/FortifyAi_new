@@ -467,7 +467,7 @@ export default function ScanDetailPage() {
 				const imgWidth = canvas.width * scale;
 				const imgHeight = canvas.height * scale;
 				const x = (pdf.internal.pageSize.getWidth() - imgWidth) / 2;
-				const y = (pdf.internal.pageSize.getHeight() - imgHeight) / 2;
+				const y = 6;
 
 				if (index > 0) {
 					pdf.addPage();
@@ -1149,7 +1149,7 @@ export default function ScanDetailPage() {
 					className="fixed -left-[9999px] top-0 w-[794px] bg-[#f4efe6] text-slate-900">
 					<div
 						data-pdf-page
-						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-8 py-7 text-white">
 								<div className="grid grid-cols-1 gap-3">
@@ -1217,7 +1217,7 @@ export default function ScanDetailPage() {
 
 					<div
 						data-pdf-page
-						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
 								<div
@@ -1249,7 +1249,7 @@ export default function ScanDetailPage() {
 
 					<div
 						data-pdf-page
-						className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
 								<div
@@ -1310,7 +1310,7 @@ export default function ScanDetailPage() {
 					{bottomArtifacts.length > 0 && (
 						<div
 							data-pdf-page
-							className="w-[794px] min-h-[1123px] bg-[#f4efe6] p-8">
+							className="w-[794px] bg-[#f4efe6] p-8">
 							<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 								<div className="p-8">
 									<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
