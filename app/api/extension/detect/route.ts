@@ -63,10 +63,11 @@ export async function POST(req: Request) {
 			);
 		}
 
-		// Pass through the full Django response to the extension
+		// Hide scorecard inputs for the extension while keeping the rest
+		// of the forensic payload available to render.
 		return NextResponse.json({
 			prediction: ml.prediction,
-			confidence: ml.confidence,
+			showScorecard: false,
 			detection_reliability: ml.detection_reliability,
 			explanation: ml.explanation,
 			sha256_hash: ml.sha256_hash,

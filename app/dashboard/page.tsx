@@ -199,7 +199,35 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
-
+// ─── Logout Confirm Modal ─────────────────────────────────
+function LogoutConfirmModal({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onCancel} />
+      <div className="relative glass-card w-full max-w-sm p-8 z-10 text-center">
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full border border-fortify-danger/30 bg-fortify-danger/10 flex items-center justify-center">
+          <svg className="w-8 h-8 text-fortify-danger" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+          </svg>
+        </div>
+        <h3 className="font-display text-2xl font-bold text-fortify-text mb-2">Logout?</h3>
+        <p className="font-body text-sm text-fortify-muted mb-8">
+          Are you sure you want to logout? You'll need to sign in again to access your dashboard.
+        </p>
+        <div className="flex gap-3">
+          <button onClick={onCancel}
+            className="flex-1 px-6 py-2.5 text-sm rounded-lg border border-fortify-border text-fortify-muted hover:text-fortify-text hover:border-fortify-accent/30 transition-all font-mono">
+            Cancel
+          </button>
+          <button onClick={onConfirm}
+            className="flex-1 px-6 py-2.5 text-sm rounded-lg bg-fortify-danger/20 border border-fortify-danger/30 text-fortify-danger hover:bg-fortify-danger/30 transition-all font-mono font-semibold">
+            Yes, Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 // ─── Main Dashboard ───────────────────────────────────────
 export default function DashboardPage() {
   const PAGE_SIZE = 12;
@@ -226,6 +254,7 @@ export default function DashboardPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [animKey, setAnimKey] = useState(0);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const fetchUploads = useCallback(async (page: number) => {
     setIsFetchingImages(true);
@@ -371,7 +400,12 @@ export default function DashboardPage() {
       `}</style>
 
       {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
-
+      {showLogoutModal && (
+  <LogoutConfirmModal
+    onConfirm={handleLogout}
+    onCancel={() => setShowLogoutModal(false)}
+  />
+    )}
       {/* Nav */}
       <nav className="relative z-20 border-b border-fortify-border bg-fortify-surface/80 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
@@ -399,7 +433,7 @@ export default function DashboardPage() {
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-fortify-accent to-fortify-success flex items-center justify-center text-fortify-bg font-display text-xs font-bold">
                 {user?.name?.charAt(0).toUpperCase()}
               </div>
-              <button onClick={handleLogout} className="text-fortify-muted hover:text-fortify-danger transition-colors" title="Logout">
+              <button onClick={() => setShowLogoutModal(true)} className="text-fortify-muted hover:text-fortify-danger transition-colors" title="Logout">
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" /></svg>
               </button>
             </div>
