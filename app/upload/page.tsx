@@ -10,6 +10,7 @@ import gsap from "gsap";
 import Link from "next/link";
 import { analyzeImageClient, type ForensicMetrics } from "@/lib/imageAnalysis";
 import {
+	isAuthenticPrediction,
 	type MLResponse,
 	hasRichMetadata,
 	normalizeImageSource,
@@ -270,7 +271,7 @@ export default function UploadPage() {
 		});
 	};
 
-	const isAuthentic = mlResult?.prediction === "AUTHENTIC";
+	const isAuthentic = isAuthenticPrediction(mlResult?.prediction);
 	const reliabilityColor = (r?: string) => {
 		if (r === "HIGH")
 			return "bg-fortify-success/15 text-fortify-success border-fortify-success/25";

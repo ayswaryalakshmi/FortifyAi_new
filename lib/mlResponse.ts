@@ -40,6 +40,37 @@ export interface MLResponse {
 	face_detected: boolean;
 }
 
+export const AUTHENTIC_LABEL_QUERY_VALUES = [
+	"AUTHENTIC",
+	"AUTHENTIC IMAGE",
+	"REAL",
+	"REAL IMAGE",
+	"REAL-IMAGE",
+	"REAL_IMAGE",
+	"GENUINE",
+	"ORIGINAL",
+] as const;
+
+export function normalizePredictionLabel(value: string | null | undefined) {
+	return (value || "")
+		.trim()
+		.replace(/[_-]+/g, " ")
+		.replace(/\s+/g, " ")
+		.toUpperCase();
+}
+
+export function isAuthenticPrediction(value: string | null | undefined) {
+	const normalized = normalizePredictionLabel(value);
+	return (
+		normalized === "AUTHENTIC" ||
+		normalized === "AUTHENTIC IMAGE" ||
+		normalized === "REAL" ||
+		normalized === "REAL IMAGE" ||
+		normalized === "GENUINE" ||
+		normalized === "ORIGINAL"
+	);
+}
+
 export function normalizeImageSource(src: string | null | undefined) {
 	if (!src) return null;
 	const trimmed = src.trim();
