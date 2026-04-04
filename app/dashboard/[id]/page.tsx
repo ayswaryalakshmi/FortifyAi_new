@@ -1220,6 +1220,14 @@ export default function ScanDetailPage() {
 						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
+								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+									<p className="text-[22px] font-semibold tracking-[0.08em]">
+										Core Signals
+									</p>
+									<p className="mt-2 text-[12px] text-white/75">
+										Primary verdict indicators captured for this scan.
+									</p>
+								</div>
 								<div
 									className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
 									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
@@ -1252,10 +1260,18 @@ export default function ScanDetailPage() {
 						className="w-[794px] bg-[#f4efe6] p-8">
 						<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
 							<div className="p-8 space-y-7">
+								<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+									<p className="text-[22px] font-semibold tracking-[0.08em]">
+										Forensic Signals
+									</p>
+									<p className="mt-2 text-[12px] text-white/75">
+										Expanded forensic module readings and metadata context.
+									</p>
+								</div>
 								<div
 									className="rounded-[24px] border border-[#e8dfd3] bg-white p-6">
 									<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
-										{forensicModulesGroup.title}
+										Forensic Signals
 									</p>
 									<div className="grid grid-cols-2 gap-4">
 										{forensicModulesGroup.items.map((item) => (
@@ -1312,7 +1328,15 @@ export default function ScanDetailPage() {
 							data-pdf-page
 							className="w-[794px] bg-[#f4efe6] p-8">
 							<div className="rounded-[28px] overflow-hidden border border-[#d8cfc2] bg-white shadow-[0_24px_80px_rgba(39,32,24,0.12)]">
-								<div className="p-8">
+								<div className="p-8 space-y-7">
+									<div className="rounded-[24px] border border-[#d8cfc2] bg-[linear-gradient(135deg,#16362f_0%,#245347_55%,#d6b37a_100%)] px-6 py-5 text-white">
+										<p className="text-[22px] font-semibold tracking-[0.08em]">
+											Generated Artifacts
+										</p>
+										<p className="mt-2 text-[12px] text-white/75">
+											Model-generated visual evidence panels for the scan.
+										</p>
+									</div>
 									<div className="rounded-[24px] border border-[#e8dfd3] bg-[#fffdfa] p-6">
 										<p className="text-[11px] uppercase tracking-[0.28em] text-slate-500 mb-4">
 											Generated Artifacts
